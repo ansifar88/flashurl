@@ -5,10 +5,17 @@ import {
   getDailyClicks,
   getReferrerStats,
   getUserDashboardOverview,
+  getUserTraffic,
+  getUserTopUrls,
+  type TopUrlOptions,
+  getBulkUrlClickCounts,
 } from "../repositories/analytics.repository";
 
 import { dashboardOverviewQuerySchema } from "../validators/dashboard.validator";
-import { resolveDateRange } from "../../../utils/date-range";
+import {
+  resolveDateRange,
+  resolveDailyBuckets,
+} from "../../../utils/date-range";
 
 const shortCodeSchema = z
   .string()
@@ -24,6 +31,20 @@ const dateSchema = z
       !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
     );
   }, "Invalid calendar date.");
+
+const timezoneSchema = z.string().refine(
+  (timezone) => {
+    try {
+      Intl.DateTimeFormat("en-US", { timeZone: timezone });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  {
+    message: "Invalid timezone.",
+  },
+);
 
 const dateRangeFields = {
   from: dateSchema.optional(),
@@ -81,6 +102,27 @@ const referrerStatsQuerySchema = z
     }
   });
 
+const bulkUrlClickCountsQuerySchema = z
+  .object({
+    shortCodes: z
+      .string()
+      .transform((value) => [
+        ...new Set(
+          value
+            .split(",")
+            .map((code) => code.trim())
+            .filter(Boolean),
+        ),
+      ])
+      .pipe(
+        z
+          .array(z.string().regex(/^[0-9A-Za-z]{10}$/))
+          .min(1)
+          .max(100),
+      ),
+  })
+  .strict();
+
 export async function getAnalyticsOverview(shortCode: string) {
   const validatedShortCode = shortCodeSchema.parse(shortCode);
 
@@ -127,4 +169,99 @@ export async function getUserDashboardAnalytics(
       },
     },
   };
+}
+
+export async function getUserTrafficAnalytics(userId: string, query: unknown) {
+  const validatedQuery = dashboardOverviewQuerySchema.parse(query);
+
+  const dateRange = resolveDateRange(validatedQuery);
+
+  const days = resolveDailyBuckets(dateRange);
+
+  const traffic = await getUserTraffic({
+    userId,
+    days,
+  });
+
+  return {
+    data: traffic,
+    meta: {
+      dateRange: {
+        from: dateRange.from,
+        to: dateRange.to,
+        timezone: dateRange.timezone,
+      },
+    },
+  };
+}
+
+const topUrlsQuerySchema = z
+  .object({
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+    timezone: timezoneSchema.default("UTC"),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if ((data.from && !data.to) || (!data.from && data.to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Both from and to dates must be provided together.",
+      });
+    }
+
+    if (data.from && data.to && data.from > data.to) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "From date must be before or equal to to date.",
+        path: ["from"],
+      });
+    }
+  });
+
+export async function getUserTopUrlsAnalytics(userId: string, query: unknown) {
+  const validatedQuery = topUrlsQuerySchema.parse(query) as {
+    from?: string;
+    to?: string;
+    timezone: string;
+    page: number;
+    limit: number;
+  };
+
+  const dateRange = resolveDateRange({
+    from: validatedQuery.from,
+    to: validatedQuery.to,
+    timezone: validatedQuery.timezone,
+  });
+
+  const result = await getUserTopUrls({
+    userId,
+    fromUtc: dateRange.fromUtc,
+    toUtcExclusive: dateRange.toUtcExclusive,
+    page: validatedQuery.page,
+    limit: validatedQuery.limit,
+  });
+
+  return {
+    ...result,
+    dateRange: {
+      from: dateRange.from,
+      to: dateRange.to,
+      timezone: dateRange.timezone,
+    },
+  };
+}
+
+export async function getBulkUrlClickCountsAnalytics(
+  userId: string,
+  query: unknown,
+) {
+  const validatedQuery = bulkUrlClickCountsQuerySchema.parse(query);
+
+  return getBulkUrlClickCounts({
+    userId,
+    shortCodes: validatedQuery.shortCodes,
+  });
 }

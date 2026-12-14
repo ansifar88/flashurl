@@ -13,7 +13,10 @@ import {
   getAnalyticsOverview,
   getDailyClickAnalytics,
   getReferrerAnalytics,
-  getUserDashboardAnalytics
+  getUserDashboardAnalytics,
+  getUserTrafficAnalytics,
+  getUserTopUrlsAnalytics,
+  getBulkUrlClickCountsAnalytics,
 } from "../services/analytics.service";
 
 function getShortCode(req: Request): string {
@@ -124,13 +127,95 @@ export async function getDashboardOverview(
 
     const result = await getUserDashboardAnalytics(userId, req.query);
 
+    res
+      .status(200)
+      .json(
+        createSuccessResponse(
+          "Dashboard overview retrieved successfully",
+          result.data,
+          result.meta,
+        ),
+      );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUserTraffic(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const userId = res.locals.userId as string;
+
+    const result = await getUserTrafficAnalytics(userId, req.query);
+
+    res
+      .status(200)
+      .json(
+        createSuccessResponse(
+          "User traffic analytics retrieved successfully",
+          result.data,
+          result.meta,
+        ),
+      );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUserTopUrls(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = res.locals.userId;
+
+    if (typeof userId !== "string" || !userId) {
+      throw new AppError(ErrorCode.UNAUTHORIZED);
+    }
+
+    const result = await getUserTopUrlsAnalytics(userId, req.query);
+
     res.status(200).json(
       createSuccessResponse(
-        "Dashboard overview retrieved successfully",
+        "Top URLs analytics retrieved successfully",
         result.data,
-        result.meta,
+        {
+          pagination: result.pagination,
+          dateRange: result.dateRange,
+        },
       ),
     );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getBulkUrlClickCounts(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = res.locals.userId;
+
+    if (typeof userId !== "string" || !userId) {
+      throw new AppError(ErrorCode.UNAUTHORIZED);
+    }
+
+    const data = await getBulkUrlClickCountsAnalytics(userId, req.query);
+
+    res
+      .status(200)
+      .json(
+        createSuccessResponse(
+          "Bulk URL click counts retrieved successfully",
+          data,
+        ),
+      );
   } catch (error) {
     next(error);
   }

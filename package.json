@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": [
+    "apps/web",
     "apps/api-gateway",
     "apps/analytics-service",
     "apps/redirect-service",
@@ -28,9 +29,15 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:gateway": "npm run dev --workspace=@flashurl/api-gateway",
     "build:gateway": "npm run build --workspace=@flashurl/api-gateway",
-    "typecheck:gateway": "npm run typecheck --workspace=@flashurl/api-gateway"
+    "typecheck:gateway": "npm run typecheck --workspace=@flashurl/api-gateway",
+    "dev:web": "npm run dev --workspace=@flashurl/web",
+    "build:web": "npm run build --workspace=@flashurl/web",
+    "typecheck:web": "npm run typecheck --workspace=@flashurl/web"
   },
   "devDependencies": {
     "patch-package": "^8.0.1"
+  },
+  "dependencies": {
+    "sonner": "^2.0.8"
   }
 }

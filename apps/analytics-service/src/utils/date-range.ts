@@ -126,3 +126,31 @@ export function resolveDateRange(
     toUtcExclusive: zonedMidnightToUtc(addCalendarDays(to, 1), timezone),
   };
 }
+
+export interface ResolvedDailyBucket {
+  date: string;
+  fromUtc: Date;
+  toUtcExclusive: Date;
+}
+
+export function resolveDailyBuckets(
+  range: ResolvedDateRange,
+): ResolvedDailyBucket[] {
+  const buckets: ResolvedDailyBucket[] = [];
+
+  let currentDate = range.from;
+
+  while (currentDate <= range.to) {
+    const nextDate = addCalendarDays(currentDate, 1);
+
+    buckets.push({
+      date: currentDate,
+      fromUtc: zonedMidnightToUtc(currentDate, range.timezone),
+      toUtcExclusive: zonedMidnightToUtc(nextDate, range.timezone),
+    });
+
+    currentDate = nextDate;
+  }
+
+  return buckets;
+}

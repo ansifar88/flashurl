@@ -15,6 +15,7 @@ import { handleProxyError } from "./utils/proxy-error-handler";
 import { authenticate } from "./middleware/authenticate";
 import { stripIdentityHeaders } from "./middleware/strip-identity-headers";
 import { healthRouter } from "./routes/health.routes";
+import { dashboardRouter } from "./modules/dashboard/routes/dashboard.routes";
 
 const app = express();
 
@@ -98,6 +99,9 @@ app.delete("/api/v1/urls/:shortCode", authenticate);
 
 // Protected user profile
 app.get("/api/v1/users/me", authenticate);
+
+app.use(dashboardRouter);
+
 
 // URL and User Service proxies
 app.use(proxyRouter);

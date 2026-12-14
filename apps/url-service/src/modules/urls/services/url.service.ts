@@ -2,6 +2,7 @@ import { UniqueConstraintError } from "sequelize";
 
 import { env } from "../../../config/env";
 import { generateShortCode } from "../../../utils/short-code";
+import { urlInventoryQuerySchema } from "../validators/url-inventory.validator";
 
 import {
   createUrlRecord,
@@ -9,6 +10,8 @@ import {
   updateUrlRecord,
   deactivateUrlRecord,
   findUrlByShortCodeAndUserId,
+  getUserUrlInventory,
+  type UrlInventoryOptions,
 } from "../repositories/url.repository";
 
 import { createOutboxEvent } from "../repositories/outbox.repository";
@@ -230,5 +233,14 @@ export async function deleteUrl(shortCode: string, userId: string) {
       shortCode: deletedUrl.shortCode,
       isActive: false,
     };
+  });
+}
+
+export async function getUserUrls(userId: string, query: unknown) {
+  const options = urlInventoryQuerySchema.parse(query);
+
+  return getUserUrlInventory({
+    userId,
+    ...options,
   });
 }

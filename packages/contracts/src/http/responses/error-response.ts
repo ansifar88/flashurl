@@ -1,4 +1,3 @@
-
 import type { ApiErrorResponse } from "../api-response.types";
 
 interface ErrorResponseOptions {

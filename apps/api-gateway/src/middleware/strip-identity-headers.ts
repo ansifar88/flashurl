@@ -1,4 +1,3 @@
-
 import type { RequestHandler } from "express";
 
 const CLIENT_IDENTITY_HEADERS = [
@@ -10,11 +9,7 @@ const CLIENT_IDENTITY_HEADERS = [
   "x-internal-user-role",
 ];
 
-export const stripIdentityHeaders: RequestHandler = (
-  req,
-  _res,
-  next,
-) => {
+export const stripIdentityHeaders: RequestHandler = (req, _res, next) => {
   for (const header of CLIENT_IDENTITY_HEADERS) {
     delete req.headers[header];
   }

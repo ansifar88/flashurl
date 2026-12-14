@@ -1,10 +1,10 @@
-
 import type { Request, Response } from "express";
 import {
   createUrl as createUrlService,
   getUrlByShortCode,
   updateUrl,
   deleteUrl,
+  getUserUrls,
 } from "../services/url.service";
 import { createUrlSchema } from "../validators/url.validator";
 import { updateUrlSchema } from "../validators/update-url.validator";
@@ -28,27 +28,18 @@ export async function handleCreateUrl(
 
   const result = await createUrlService(input, userId);
 
-  res.status(201).json(
-    createSuccessResponse(
-      "URL created successfully",
-      result,
-    ),
-  );
+  res
+    .status(201)
+    .json(createSuccessResponse("URL created successfully", result));
 }
 
-export async function handleGetUrl(
-  req: Request,
-  res: Response,
-): Promise<void> {
+export async function handleGetUrl(req: Request, res: Response): Promise<void> {
   const shortCode = validateShortCode(req.params.shortCode);
   const result = await getUrlByShortCode(shortCode);
 
-  res.status(200).json(
-    createSuccessResponse(
-      "URL retrieved successfully",
-      result,
-    ),
-  );
+  res
+    .status(200)
+    .json(createSuccessResponse("URL retrieved successfully", result));
 }
 
 export async function handleUpdateUrl(
@@ -61,12 +52,9 @@ export async function handleUpdateUrl(
 
   const result = await updateUrl(shortCode, input, userId);
 
-  res.status(200).json(
-    createSuccessResponse(
-      "URL updated successfully",
-      result,
-    ),
-  );
+  res
+    .status(200)
+    .json(createSuccessResponse("URL updated successfully", result));
 }
 
 export async function handleDeleteUrl(
@@ -78,10 +66,28 @@ export async function handleDeleteUrl(
 
   const result = await deleteUrl(shortCode, userId);
 
-  res.status(200).json(
-    createSuccessResponse(
-      "URL deleted successfully",
-      result,
-    ),
-  );
+  res
+    .status(200)
+    .json(createSuccessResponse("URL deleted successfully", result));
+}
+
+export async function handleGetUserUrls(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const userId = res.locals.userId;
+
+  if (typeof userId !== "string" || !userId) {
+    throw new AppError(ErrorCode.UNAUTHORIZED);
+  }
+
+  const result = await getUserUrls(userId, req.query);
+
+  res
+    .status(200)
+    .json(
+      createSuccessResponse("User URLs retrieved successfully", result.data, {
+        pagination: result.pagination,
+      }),
+    );
 }
