@@ -19,9 +19,16 @@ export interface TrafficChartDatum {
 interface TrafficChartProps {
   data: TrafficChartDatum[];
   height?: number;
+  seriesLabel?: string;
+  unitLabel?: string;
 }
 
-export function TrafficChart({ data, height = 250 }: TrafficChartProps) {
+export function TrafficChart({
+  data,
+  height = 250,
+  seriesLabel = "Clicks",
+  unitLabel = "clicks",
+}: TrafficChartProps) {
   const formatted = data.map((point) => ({
     ...point,
     label: formatShortDate(point.date),
@@ -68,8 +75,8 @@ export function TrafficChart({ data, height = 250 }: TrafficChartProps) {
               color: "#172b2b",
             }}
             formatter={(value) => [
-              `${formatNumber(Number(value ?? 0))} clicks`,
-              "Clicks",
+              `${formatNumber(Number(value ?? 0))} ${unitLabel}`,
+              seriesLabel,
             ]}
             labelFormatter={(label, payload) => {
               const rawDate = payload?.[0]?.payload?.date as string | undefined;

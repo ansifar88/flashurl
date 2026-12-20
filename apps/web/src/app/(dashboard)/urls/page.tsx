@@ -18,7 +18,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
 import { useDashboard } from "@/contexts/dashboard-context";
 import { ApiError } from "@/lib/api/client";
@@ -162,18 +162,22 @@ function UrlsContent() {
             }
             if (currentRequestId !== requestId.current) return;
             setError(
-              fallbackErr instanceof ApiError
-                ? fallbackErr.message
-                : "Unable to load your URLs. Please try again.",
+              notifyApiError(
+                fallbackErr,
+                "Unable to load your URLs. Please try again.",
+                "urls-load-error",
+              ),
             );
             return;
           }
         }
 
         setError(
-          err instanceof ApiError
-            ? err.message
-            : "Unable to load your URLs. Please try again.",
+          notifyApiError(
+            err,
+            "Unable to load your URLs. Please try again.",
+            "urls-load-error",
+          ),
         );
       } finally {
         if (currentRequestId === requestId.current) {
@@ -225,12 +229,12 @@ function UrlsContent() {
       anchor.click();
       document.body.removeChild(anchor);
       URL.revokeObjectURL(objectUrl);
-      toast.success("Links exported as CSV.");
+      notify.success("Links exported as CSV.", "urls-export-success");
     } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to export links right now.",
+      notifyApiError(
+        err,
+        "Unable to export links right now.",
+        "urls-export-error",
       );
     } finally {
       setIsExporting(false);

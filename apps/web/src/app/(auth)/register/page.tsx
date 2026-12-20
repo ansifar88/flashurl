@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Link2, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 import { useAuth } from "@/contexts/auth-context";
 import { register } from "@/services/auth.service";
 
@@ -40,14 +40,14 @@ export default function RegisterPage() {
     if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
       const msg = "Please complete all fields.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "register-error");
       return;
     }
 
     if (trimmedName.length > 100) {
       const msg = "Name must not exceed 100 characters.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "register-error");
       return;
     }
 
@@ -57,28 +57,28 @@ export default function RegisterPage() {
     ) {
       const msg = "Please enter a valid email address.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "register-error");
       return;
     }
 
     if (password.length < 8) {
       const msg = "Password must contain at least 8 characters.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "register-error");
       return;
     }
 
     if (password.length > 128) {
       const msg = "Password must not exceed 128 characters.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "register-error");
       return;
     }
 
     if (password !== confirmPassword) {
       const msg = "Passwords do not match.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "register-error");
       return;
     }
 
@@ -91,15 +91,15 @@ export default function RegisterPage() {
         password,
       });
 
-      toast.success("Account created successfully. Please sign in.");
+      notify.success("Account created successfully. Please sign in.");
       router.replace("/login");
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Unable to create your account. Please try again.";
+      const message = notifyApiError(
+        err,
+        "Unable to create your account. Please try again.",
+        "register-error",
+      );
       setFormError(message);
-      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

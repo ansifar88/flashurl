@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-import { ApiError } from "@/lib/api/client";
 import { deleteUrl } from "@/services/url.service";
 import type { UrlInventoryItem } from "@/types/url";
 import { buildShortUrl } from "@/lib/utils/url";
@@ -39,14 +38,15 @@ export function DeleteUrlModal({
     try {
       setIsDeleting(true);
       await deleteUrl(url.shortCode);
-      toast.success(`Link ${url.shortCode} deactivated.`);
+      notify.success(`Link ${url.shortCode} deactivated.`, "delete-url-success");
       onDeleted?.();
       onClose();
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Unable to deactivate link. Please try again.";
+      const message = notifyApiError(
+        error,
+        "Unable to deactivate link. Please try again.",
+        "delete-url-error",
+      );
       setApiError(message);
     } finally {
       setIsDeleting(false);

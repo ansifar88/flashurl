@@ -22,9 +22,7 @@ import {
   Search,
   Share2,
 } from "lucide-react";
-import { toast } from "sonner";
-
-import { ApiError } from "@/lib/api/client";
+import { notify, notifyApiError } from "@/lib/notifications";
 import {
   exportAnalyticsCsv,
   getAnalyticsOverview,
@@ -152,7 +150,9 @@ function AnalyticsContent() {
     setFromDate(nextFrom);
     setToDate(nextTo);
     if (nextFrom && nextTo && nextFrom > nextTo) {
-      setRangeError("Start date must be before or equal to end date.");
+      const msg = "Start date must be before or equal to end date.";
+      setRangeError(msg);
+      notify.error(msg, "analytics-range-error");
     } else {
       setRangeError(null);
       setTopPage(1);
@@ -178,12 +178,12 @@ function AnalyticsContent() {
       anchor.click();
       document.body.removeChild(anchor);
       URL.revokeObjectURL(objectUrl);
-      toast.success("Analytics exported as CSV.");
+      notify.success("Analytics exported as CSV.", "analytics-export-success");
     } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to export analytics right now.",
+      notifyApiError(
+        err,
+        "Unable to export analytics right now.",
+        "analytics-export-error",
       );
     } finally {
       setIsExporting(false);
@@ -213,8 +213,15 @@ function AnalyticsContent() {
           }
           return res.data[0]?.shortCode ?? "";
         });
-      } catch {
-        // Handled in main analytics
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          notifyApiError(
+            err,
+            "Unable to load URL list for per-link analytics.",
+            "analytics-picker-error",
+          );
+        }
       }
     }
 
@@ -301,9 +308,11 @@ function AnalyticsContent() {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (!controller.signal.aborted) {
           setMainError(
-            err instanceof ApiError
-              ? err.message
-              : "Unable to load analytics data.",
+            notifyApiError(
+              err,
+              "Unable to load analytics data.",
+              "analytics-main-error",
+            ),
           );
         }
       } finally {
@@ -399,9 +408,11 @@ function AnalyticsContent() {
           if (!(err instanceof DOMException && err.name === "AbortError")) {
             setUrlOverview(null);
             setPerUrlError(
-              err instanceof ApiError
-                ? err.message
-                : "Unable to load per-URL overview.",
+              notifyApiError(
+                err,
+                "Unable to load per-URL overview.",
+                "analytics-per-url-error",
+              ),
             );
           }
         }
@@ -415,6 +426,11 @@ function AnalyticsContent() {
             setPerUrlDailyError(
               "Daily click breakdown is currently unavailable from the analytics service.",
             );
+            notifyApiError(
+              err,
+              "Daily click breakdown is currently unavailable.",
+              "analytics-per-url-error",
+            );
           }
         }
 
@@ -426,6 +442,11 @@ function AnalyticsContent() {
           if (!(err instanceof DOMException && err.name === "AbortError")) {
             setUrlReferrers([]);
             setRefPagination(null);
+            notifyApiError(
+              err,
+              "Unable to load referrer stats.",
+              "analytics-per-url-error",
+            );
           }
         }
 
@@ -565,7 +586,8 @@ function AnalyticsContent() {
         <Info size={16} />
         <span>
           Redirect clicks are ingested asynchronously via Kafka. Geographic
-          country data is derived from edge headers without storing raw IP PII.
+          country data is resolved via GeoIP lookup and proxy headers without
+          storing raw IP PII.
         </span>
       </div>
 

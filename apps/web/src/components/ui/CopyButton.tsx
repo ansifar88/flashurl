@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/lib/notifications";
 import { copyTextToClipboard } from "@/lib/utils/url";
 
 interface CopyButtonProps {
@@ -32,9 +32,12 @@ export function CopyButton({
     const ok = await copyTextToClipboard(value);
     if (ok) {
       setCopied(true);
-      toast.success(successMessage);
+      notify.success(successMessage, "clipboard-copy");
     } else {
-      toast.error("Unable to copy to clipboard. Please copy manually.");
+      notify.error(
+        "Unable to copy to clipboard. Please copy manually.",
+        "clipboard-copy-error",
+      );
     }
   }
 

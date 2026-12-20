@@ -5,21 +5,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Link2, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-function getSafeReturnTo(): string {
-  if (typeof window === "undefined") return "/dashboard";
+function getSafeReturnTo(isAdmin: boolean): string {
+  const fallback = isAdmin ? "/admin" : "/dashboard";
+  if (typeof window === "undefined") return fallback;
   const params = new URLSearchParams(window.location.search);
   const returnTo = params.get("returnTo");
 
   return returnTo?.startsWith("/") && !returnTo.startsWith("//")
     ? returnTo
-    : "/dashboard";
+    : fallback;
 }
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated, isLoading } = useAuth();
+  const { login, isAuthenticated, isAdmin, isLoading } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,9 +30,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.replace(getSafeReturnTo());
+      router.replace(getSafeReturnTo(isAdmin));
     }
-  }, [isLoading, isAuthenticated, router]);
+  }, [isLoading, isAuthenticated, isAdmin, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,33 +43,33 @@ export default function LoginPage() {
     if (!email.trim() || !password) {
       const msg = "Please enter your email and password.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "login-error");
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       const msg = "Please enter a valid email address.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "login-error");
       return;
     }
 
     try {
       setIsSubmitting(true);
 
-      await login({
+      const loggedInUser = await login({
         email: email.trim(),
         password,
       });
 
-      router.replace(getSafeReturnTo());
+      router.replace(getSafeReturnTo(loggedInUser.role === "admin"));
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Unable to sign in. Please try again.";
+      const message = notifyApiError(
+        err,
+        "Unable to sign in. Please try again.",
+        "login-error",
+      );
       setFormError(message);
-      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

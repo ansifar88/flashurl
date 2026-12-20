@@ -12,6 +12,7 @@ import {
   updateUserPasswordRecord,
   updateUserProfileRecord,
 } from "../repositories/user.repository";
+import type { UserRole } from "../models/user.model";
 import { revokeAllUserSessions } from "../../auth/repositories/session.repository";
 import {
   issueSessionTokens,
@@ -31,6 +32,7 @@ export interface UserProfileView {
   id: string;
   name: string;
   email: string;
+  role: UserRole;
   isActive: boolean;
   emailVerifiedAt: Date | null;
   createdAt: Date;
@@ -62,6 +64,7 @@ export async function registerUser(
       id: user.id,
       name: user.name,
       email: user.email,
+      role: user.role,
       isActive: user.isActive,
       emailVerifiedAt: user.emailVerifiedAt,
       createdAt: user.createdAt,
@@ -127,6 +130,7 @@ export async function updateUserProfile(
         id: updated.id,
         name: updated.name,
         email: updated.email,
+        role: updated.role,
         isActive: updated.isActive,
         emailVerifiedAt: updated.emailVerifiedAt,
         createdAt: updated.createdAt,

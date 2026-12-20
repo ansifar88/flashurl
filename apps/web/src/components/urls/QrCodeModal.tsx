@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-import { ApiError } from "@/lib/api/client";
 import { fetchUrlQrPng, fetchUrlQrSvg } from "@/services/url.service";
 import { buildShortUrl } from "@/lib/utils/url";
 import { Modal } from "@/components/ui/Modal";
@@ -59,9 +58,7 @@ export function QrCodeModal({ shortCode, onClose }: QrCodeModalProps) {
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(
-          err instanceof ApiError
-            ? err.message
-            : "Unable to generate QR code.",
+          notifyApiError(err, "Unable to generate QR code.", "qr-load-error"),
         );
       } finally {
         if (!controller.signal.aborted) {
@@ -84,7 +81,7 @@ export function QrCodeModal({ shortCode, onClose }: QrCodeModalProps) {
     if (!svgContent || !shortCode) return;
     const blob = new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" });
     triggerBlobDownload(blob, `flashurl-${shortCode}.svg`);
-    toast.success("SVG QR code downloaded.");
+    notify.success("SVG QR code downloaded.");
   }
 
   async function handleDownloadPng() {
@@ -93,13 +90,9 @@ export function QrCodeModal({ shortCode, onClose }: QrCodeModalProps) {
       setIsDownloadingPng(true);
       const blob = await fetchUrlQrPng(shortCode, 512);
       triggerBlobDownload(blob, `flashurl-${shortCode}.png`);
-      toast.success("PNG QR code downloaded.");
+      notify.success("PNG QR code downloaded.");
     } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to download PNG QR code.",
-      );
+      notifyApiError(err, "Unable to download PNG QR code.", "qr-png-error");
     } finally {
       setIsDownloadingPng(false);
     }

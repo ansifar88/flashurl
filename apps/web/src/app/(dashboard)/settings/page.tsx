@@ -16,10 +16,8 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
-
 import { useAuth } from "@/contexts/auth-context";
-import { ApiError } from "@/lib/api/client";
+import { notify, notifyApiError } from "@/lib/notifications";
 import {
   changePassword,
   deleteAccount,
@@ -108,9 +106,11 @@ export default function SettingsPage() {
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setSessionsError(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to load active sessions.",
+        notifyApiError(
+          err,
+          "Unable to load active sessions.",
+          "settings-sessions-error",
+        ),
       );
     } finally {
       if (!signal?.aborted) {
@@ -135,7 +135,9 @@ export default function SettingsPage() {
     const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedName || trimmedName.length > 100) {
-      setProfileError("Name must be between 1 and 100 characters.");
+      const msg = "Name must be between 1 and 100 characters.";
+      setProfileError(msg);
+      notify.error(msg, "settings-profile-error");
       return;
     }
 
@@ -144,7 +146,9 @@ export default function SettingsPage() {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) ||
       trimmedEmail.length > 254
     ) {
-      setProfileError("Please enter a valid email address.");
+      const msg = "Please enter a valid email address.";
+      setProfileError(msg);
+      notify.error(msg, "settings-profile-error");
       return;
     }
 
@@ -153,7 +157,9 @@ export default function SettingsPage() {
     if (trimmedEmail !== user.email.toLowerCase()) payload.email = trimmedEmail;
 
     if (payload.name === undefined && payload.email === undefined) {
-      setProfileError("No profile changes detected.");
+      const msg = "No profile changes detected.";
+      setProfileError(msg);
+      notify.error(msg, "settings-profile-error");
       return;
     }
 
@@ -161,16 +167,19 @@ export default function SettingsPage() {
       setIsSavingProfile(true);
       const res = await updateProfile(payload);
       setUserProfile(res.data);
-      toast.success(
+      notify.success(
         payload.email
           ? "Profile updated. Please verify your new email address."
           : "Profile updated successfully.",
+        "settings-profile-success",
       );
     } catch (err) {
-      const msg =
-        err instanceof ApiError ? err.message : "Unable to update profile.";
+      const msg = notifyApiError(
+        err,
+        "Unable to update profile.",
+        "settings-profile-error",
+      );
       setProfileError(msg);
-      toast.error(msg);
     } finally {
       setIsSavingProfile(false);
     }
@@ -181,13 +190,16 @@ export default function SettingsPage() {
     try {
       setIsResendingVerification(true);
       await resendVerificationEmail();
-      toast.success("Verification email sent. Check your inbox.");
+      notify.success(
+        "Verification email sent. Check your inbox.",
+        "settings-verify-sent",
+      );
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : "Unable to send verification email.";
-      toast.error(msg);
+      notifyApiError(
+        err,
+        "Unable to send verification email.",
+        "settings-verify-error",
+      );
       await refreshUser();
     } finally {
       setIsResendingVerification(false);
@@ -201,22 +213,30 @@ export default function SettingsPage() {
     setPasswordError(null);
 
     if (!currentPassword) {
-      setPasswordError("Please enter your current password.");
+      const msg = "Please enter your current password.";
+      setPasswordError(msg);
+      notify.error(msg, "settings-password-error");
       return;
     }
 
     if (newPassword.length < 8 || newPassword.length > 128) {
-      setPasswordError("New password must be between 8 and 128 characters.");
+      const msg = "New password must be between 8 and 128 characters.";
+      setPasswordError(msg);
+      notify.error(msg, "settings-password-error");
       return;
     }
 
     if (newPassword === currentPassword) {
-      setPasswordError("New password must be different from current password.");
+      const msg = "New password must be different from current password.";
+      setPasswordError(msg);
+      notify.error(msg, "settings-password-error");
       return;
     }
 
     if (newPassword !== confirmNewPassword) {
-      setPasswordError("New passwords do not match.");
+      const msg = "New passwords do not match.";
+      setPasswordError(msg);
+      notify.error(msg, "settings-password-error");
       return;
     }
 
@@ -226,15 +246,18 @@ export default function SettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
-      toast.success("Password updated and other sessions signed out.");
+      notify.success(
+        "Password updated and other sessions signed out.",
+        "settings-password-success",
+      );
       void loadSessions();
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : "Unable to update password.";
+      const msg = notifyApiError(
+        err,
+        "Unable to update password.",
+        "settings-password-error",
+      );
       setPasswordError(msg);
-      toast.error(msg);
     } finally {
       setIsChangingPassword(false);
     }
@@ -246,17 +269,15 @@ export default function SettingsPage() {
       setRevokingId(sessionId);
       const res = await revokeSession(sessionId);
       if (res.data.revokedCurrent) {
-        clearLocalSession();
-        toast.success("Current session signed out.");
+        clearLocalSession({ explicitLogout: true });
+        notify.success("Current session signed out.", "settings-revoke-success");
         router.replace("/login");
         return;
       }
       setSessions((prev) => prev.filter((item) => item.id !== sessionId));
-      toast.success("Session revoked.");
+      notify.success("Session revoked.", "settings-revoke-success");
     } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.message : "Unable to revoke session.",
-      );
+      notifyApiError(err, "Unable to revoke session.", "settings-revoke-error");
     } finally {
       setRevokingId(null);
     }
@@ -267,14 +288,14 @@ export default function SettingsPage() {
     try {
       setIsLoggingOutAll(true);
       await logoutAllDevices();
-      clearLocalSession();
-      toast.success("Signed out of all devices.");
+      clearLocalSession({ explicitLogout: true });
+      notify.success("Signed out of all devices.", "settings-logout-all");
       router.replace("/login");
     } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Unable to sign out of all devices.",
+      notifyApiError(
+        err,
+        "Unable to sign out of all devices.",
+        "settings-logout-all-error",
       );
     } finally {
       setIsLoggingOutAll(false);
@@ -286,10 +307,14 @@ export default function SettingsPage() {
     try {
       setIsLoggingOut(true);
       await logout();
-      toast.success("Logged out successfully.");
+      notify.success("Logged out successfully.", "logout-success");
       router.replace("/login");
-    } catch {
-      toast.error("Logout request failed. Please try again.");
+    } catch (err) {
+      notifyApiError(
+        err,
+        "Logout request failed. Please try again.",
+        "logout-error",
+      );
     } finally {
       setIsLoggingOut(false);
     }
@@ -301,21 +326,24 @@ export default function SettingsPage() {
 
     setDeleteError(null);
     if (!deletePassword) {
-      setDeleteError("Please enter your password to confirm deactivation.");
+      const msg = "Please enter your password to confirm deactivation.";
+      setDeleteError(msg);
+      notify.error(msg, "settings-deactivate-error");
       return;
     }
 
     try {
       setIsDeactivating(true);
       await deleteAccount({ password: deletePassword });
-      clearLocalSession();
-      toast.success("Your account has been deactivated.");
+      clearLocalSession({ explicitLogout: true });
+      notify.success("Your account has been deactivated.", "settings-deactivate-ok");
       router.replace("/login");
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : "Unable to deactivate account.";
+      const msg = notifyApiError(
+        err,
+        "Unable to deactivate account.",
+        "settings-deactivate-error",
+      );
       setDeleteError(msg);
     } finally {
       setIsDeactivating(false);
@@ -347,7 +375,7 @@ export default function SettingsPage() {
           <button
             type="button"
             className="btn-secondary btn-sm"
-            onClick={() => void refreshUser()}
+            onClick={() => void refreshUser({ notifyOnError: true })}
           >
             <RefreshCw size={14} />
             Refresh profile
@@ -380,12 +408,18 @@ export default function SettingsPage() {
               >
                 {user?.name || "FlashURL User"}
               </h2>
-              <p
-                className="welcome-description"
-                style={{ overflow: "hidden", textOverflow: "ellipsis" }}
-              >
-                {user?.email}
-              </p>
+                <p
+                  className="welcome-description"
+                  style={{ overflow: "hidden", textOverflow: "ellipsis" }}
+                >
+                  {user?.email}
+                </p>
+                <span
+                  className="status-pill-neutral"
+                  style={{ marginTop: 6 }}
+                >
+                  Role: {user?.role ?? "user"}
+                </span>
             </div>
           </div>
 

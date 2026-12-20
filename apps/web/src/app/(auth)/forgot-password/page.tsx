@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, Link2, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 import { forgotPassword } from "@/services/auth.service";
 
 export default function ForgotPasswordPage() {
@@ -22,7 +22,7 @@ export default function ForgotPasswordPage() {
     if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       const msg = "Please enter a valid email address.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "forgot-pw-error");
       return;
     }
 
@@ -30,14 +30,14 @@ export default function ForgotPasswordPage() {
       setIsSubmitting(true);
       await forgotPassword({ email: trimmed });
       setSubmitted(true);
-      toast.success("Check your email for password reset instructions.");
+      notify.success("Check your email for password reset instructions.");
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Unable to request password reset right now.";
+      const message = notifyApiError(
+        err,
+        "Unable to request password reset right now.",
+        "forgot-pw-error",
+      );
       setFormError(message);
-      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

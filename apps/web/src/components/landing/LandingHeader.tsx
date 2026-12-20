@@ -6,7 +6,7 @@ import { ArrowRight, Menu, X, Zap } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 
 export function LandingHeader() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
@@ -29,8 +29,11 @@ export function LandingHeader() {
 
         <div className="landing-header-actions">
           {!isLoading && isAuthenticated ? (
-            <Link href="/dashboard" className="btn-primary">
-              Go to Dashboard
+            <Link
+              href={isAdmin ? "/admin" : "/dashboard"}
+              className="btn-primary"
+            >
+              {isAdmin ? "Admin Console" : "Go to Dashboard"}
               <ArrowRight size={15} />
             </Link>
           ) : (
@@ -70,11 +73,11 @@ export function LandingHeader() {
           </a>
           {!isLoading && isAuthenticated ? (
             <Link
-              href="/dashboard"
+              href={isAdmin ? "/admin" : "/dashboard"}
               className="btn-primary"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Go to Dashboard
+              {isAdmin ? "Admin Console" : "Go to Dashboard"}
             </Link>
           ) : (
             <>

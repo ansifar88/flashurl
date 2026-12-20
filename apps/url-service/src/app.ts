@@ -2,6 +2,7 @@ import express from "express";
 import { healthRouter } from "./health/health.routes";
 
 import { urlRouter } from "./modules/urls/routes/url.routes";
+import { adminUrlRouter } from "./modules/urls/routes/admin.routes";
 import { requestIdMiddleware } from "./middleware/request-id";
 import { notFoundMiddleware } from "./middleware/not-found";
 import { errorHandler } from "./middleware/error-handler";
@@ -19,6 +20,7 @@ app.use(cookieParser());
 app.use(healthRouter);
 
 app.use("/api/v1/urls", urlRouter);
+app.use("/api/v1/admin/urls", adminUrlRouter);
 
 app.use("/internal", internalRouter);
 

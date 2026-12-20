@@ -10,9 +10,11 @@ import {
   Link2,
   Plus,
   Settings,
+  ShieldCheck,
   X,
   Zap,
 } from "lucide-react";
+import { useAuth } from "@/contexts/auth-context";
 import { useDashboard } from "@/contexts/dashboard-context";
 
 interface SidebarProps {
@@ -29,6 +31,7 @@ const navigation = [
 
 export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const { isAdmin } = useAuth();
   const { openCreateModal } = useDashboard();
 
   useEffect(() => {
@@ -127,6 +130,17 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
               <Globe size={18} />
               <span>Public landing page</span>
             </Link>
+
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="sidebar-quick-link sidebar-admin-switch"
+                onClick={onClose}
+              >
+                <ShieldCheck size={18} />
+                <span>Admin console</span>
+              </Link>
+            )}
           </div>
         </div>
 

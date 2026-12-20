@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-import { ApiError } from "@/lib/api/client";
 import { bulkDeleteUrls } from "@/services/url.service";
 import { Modal } from "@/components/ui/Modal";
 
@@ -39,18 +38,21 @@ export function BulkDeleteModal({
     try {
       setIsDeleting(true);
       const res = await bulkDeleteUrls(shortCodes);
-      toast.success(
+      notify.success(
         `Deactivated ${res.data.deactivatedCount} ${
           res.data.deactivatedCount === 1 ? "link" : "links"
         }.`,
+        "bulk-delete-success",
       );
       onDeleted?.();
       onClose();
     } catch (error) {
       setApiError(
-        error instanceof ApiError
-          ? error.message
-          : "Unable to deactivate selected URLs.",
+        notifyApiError(
+          error,
+          "Unable to deactivate selected URLs.",
+          "bulk-delete-error",
+        ),
       );
     } finally {
       setIsDeleting(false);

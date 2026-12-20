@@ -8,9 +8,10 @@ import {
   Menu,
   Plus,
   Search,
+  ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
 import { useAuth } from "@/contexts/auth-context";
 import { useDashboard } from "@/contexts/dashboard-context";
@@ -27,7 +28,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const { openCreateModal } = useDashboard();
   const router = useRouter();
 
@@ -77,10 +78,10 @@ export function Header({ onMenuClick }: HeaderProps) {
       setIsLoggingOut(true);
       await logout();
 
-      toast.success("Logged out successfully.");
+      notify.success("Logged out successfully.", "logout-success");
       router.replace("/login");
-    } catch {
-      toast.error("Logout request failed. Please try again.");
+    } catch (err) {
+      notifyApiError(err, "Logout request failed. Please try again.", "logout-error");
     } finally {
       setIsLoggingOut(false);
       setProfileOpen(false);
@@ -140,7 +141,9 @@ export function Header({ onMenuClick }: HeaderProps) {
             aria-haspopup="menu"
           >
             <div className="profile-details">
-              <span className="profile-role">ACCOUNT</span>
+              <span className="profile-role">
+                {isAdmin ? "ADMIN" : "ACCOUNT"}
+              </span>
               <span className="profile-name">{user?.name || "My Account"}</span>
             </div>
 
@@ -170,6 +173,21 @@ export function Header({ onMenuClick }: HeaderProps) {
                 <UserRound size={16} />
                 Account &amp; profile
               </button>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="profile-dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    router.push("/admin");
+                  }}
+                >
+                  <ShieldCheck size={16} />
+                  Platform admin console
+                </button>
+              )}
 
               <button
                 type="button"

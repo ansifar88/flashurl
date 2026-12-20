@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, Link2, Loader2, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
 import { useAuth } from "@/contexts/auth-context";
 import { ApiError } from "@/lib/api/client";
@@ -33,6 +33,7 @@ export function GuestShortener() {
     const validationError = validateOriginalUrl(urlInput);
     if (validationError) {
       setError(validationError);
+      notify.error(validationError, "guest-shorten-error");
       return;
     }
 
@@ -42,12 +43,13 @@ export function GuestShortener() {
         originalUrl: urlInput.trim(),
       });
       setResult(response.data);
-      toast.success("Short link created!");
+      notify.success("Short link created!", "guest-shorten-success");
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : "Unable to shorten URL right now. Please try again.";
+      const message = notifyApiError(
+        err,
+        "Unable to shorten URL right now. Please try again.",
+        "guest-shorten-error",
+      );
       setError(message);
     } finally {
       setIsSubmitting(false);

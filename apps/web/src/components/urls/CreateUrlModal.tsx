@@ -11,9 +11,8 @@ import {
   Plus,
   Sparkles,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-import { ApiError } from "@/lib/api/client";
 import { checkAliasAvailability, createUrl } from "@/services/url.service";
 import type { CreateUrlResponse } from "@/types/url";
 import {
@@ -135,6 +134,7 @@ export function CreateUrlModal({
     const baseError = validateOriginalUrl(originalUrl);
     if (baseError) {
       setFieldError(baseError);
+      notify.error(baseError, "create-url-error");
       return;
     }
 
@@ -147,6 +147,7 @@ export function CreateUrlModal({
     const finalError = validateOriginalUrl(finalUrl);
     if (finalError) {
       setFieldError(finalError);
+      notify.error(finalError, "create-url-error");
       return;
     }
 
@@ -155,10 +156,12 @@ export function CreateUrlModal({
       const aliasError = validateCustomAlias(trimmedAlias);
       if (aliasError) {
         setFieldError(aliasError);
+        notify.error(aliasError, "create-url-error");
         return;
       }
       if (aliasCheck.status === "unavailable") {
         setFieldError(aliasCheck.message);
+        notify.error(aliasCheck.message, "create-url-error");
         return;
       }
     }
@@ -168,6 +171,7 @@ export function CreateUrlModal({
       const expiryCheck = validateFutureDateTimeInput(expiresAtInput);
       if (typeof expiryCheck.error === "string") {
         setFieldError(expiryCheck.error);
+        notify.error(expiryCheck.error, "create-url-error");
         return;
       }
       expiresAtIso = expiryCheck.iso;
@@ -183,13 +187,14 @@ export function CreateUrlModal({
       });
 
       setCreatedResult(response.data);
-      toast.success("Short URL created successfully.");
+      notify.success("Short URL created successfully.", "create-url-success");
       onCreated?.(response.data);
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Unable to create short URL. Please try again.";
+      const message = notifyApiError(
+        error,
+        "Unable to create short URL. Please try again.",
+        "create-url-error",
+      );
       setApiError(message);
     } finally {
       setIsSubmitting(false);

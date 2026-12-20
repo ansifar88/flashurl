@@ -2,9 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-import { ApiError } from "@/lib/api/client";
 import { restoreUrl } from "@/services/url.service";
 import type { UrlInventoryItem } from "@/types/url";
 import {
@@ -51,6 +50,7 @@ export function RestoreUrlModal({
       const check = validateFutureDateTimeInput(expiresAtInput);
       if (typeof check.error === "string") {
         setFieldError(check.error);
+        notify.error(check.error, "restore-url-error");
         return;
       }
       expiresAtIso = check.iso;
@@ -62,14 +62,18 @@ export function RestoreUrlModal({
         url.shortCode,
         expiresAtIso !== undefined ? { expiresAt: expiresAtIso } : {},
       );
-      toast.success(`Link ${url.shortCode} restored and active.`);
+      notify.success(
+        `Link ${url.shortCode} restored and active.`,
+        "restore-url-success",
+      );
       onRestored?.();
       onClose();
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Unable to restore link. Please try again.";
+      const message = notifyApiError(
+        error,
+        "Unable to restore link. Please try again.",
+        "restore-url-error",
+      );
       setApiError(message);
     } finally {
       setIsRestoring(false);

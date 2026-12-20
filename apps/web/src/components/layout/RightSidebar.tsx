@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { useDashboard } from "@/contexts/dashboard-context";
+import { notifyApiError } from "@/lib/notifications";
 import {
   getAnalyticsOverview,
   getUserTraffic,
@@ -57,6 +58,11 @@ export function RightSidebar() {
         }
         if (!controller.signal.aborted) {
           setHasError(true);
+          notifyApiError(
+            error,
+            "Unable to load live click summary.",
+            "right-sidebar-error",
+          );
         }
       } finally {
         if (!controller.signal.aborted) {

@@ -40,6 +40,7 @@ export async function profileController(
         id: user.id,
         name: user.name,
         email: user.email,
+        role: user.role,
         isActive: user.isActive,
         emailVerifiedAt: user.emailVerifiedAt,
         createdAt: user.createdAt,

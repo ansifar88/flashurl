@@ -2,9 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Info, Loader2, Save } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 
-import { ApiError } from "@/lib/api/client";
 import { updateUrl } from "@/services/url.service";
 import type { UpdateUrlPayload, UrlInventoryItem } from "@/types/url";
 import {
@@ -56,6 +55,7 @@ export function EditUrlModal({ url, onClose, onUpdated }: EditUrlModalProps) {
     const urlError = validateOriginalUrl(trimmedUrl);
     if (urlError) {
       setFieldError(urlError);
+      notify.error(urlError, "edit-url-error");
       return;
     }
 
@@ -74,6 +74,7 @@ export function EditUrlModal({ url, onClose, onUpdated }: EditUrlModalProps) {
         const expiryCheck = validateFutureDateTimeInput(expiresAtInput);
         if (typeof expiryCheck.error === "string") {
           setFieldError(expiryCheck.error);
+          notify.error(expiryCheck.error, "edit-url-error");
           return;
         }
         payload.expiresAt = expiryCheck.iso;
@@ -83,32 +84,37 @@ export function EditUrlModal({ url, onClose, onUpdated }: EditUrlModalProps) {
     }
 
     if (isExpired && payload.expiresAt === undefined) {
-      setFieldError(
-        "To renew an expired link, select a new future expiration date or check 'Remove expiration date'.",
-      );
+      const msg =
+        "To renew an expired link, select a new future expiration date or check 'Remove expiration date'.";
+      setFieldError(msg);
+      notify.error(msg, "edit-url-error");
       return;
     }
 
     if (payload.originalUrl === undefined && payload.expiresAt === undefined) {
-      setFieldError("No changes detected. Update the URL or expiration date.");
+      const msg = "No changes detected. Update the URL or expiration date.";
+      setFieldError(msg);
+      notify.error(msg, "edit-url-error");
       return;
     }
 
     try {
       setIsSubmitting(true);
       await updateUrl(url.shortCode, payload);
-      toast.success(
+      notify.success(
         isExpired
           ? "Link renewed and updated successfully."
           : "URL updated successfully.",
+        "edit-url-success",
       );
       onUpdated?.();
       onClose();
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Unable to update URL. Please try again.";
+      const message = notifyApiError(
+        error,
+        "Unable to update URL. Please try again.",
+        "edit-url-error",
+      );
       setApiError(message);
     } finally {
       setIsSubmitting(false);

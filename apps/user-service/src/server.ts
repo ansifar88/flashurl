@@ -4,11 +4,13 @@ import { sequelize } from "./infrastructure/database/connection";
 import { User } from "./modules/users/models/user.model";
 import { RefreshSession } from "./modules/auth/models/refresh-session.model";
 import { UserToken } from "./modules/auth/models/user-token.model";
+import { AdminAuditLog } from "./modules/admin/models/admin-audit-log.model";
 
 async function bootstrap(): Promise<void> {
   User.initialize(sequelize);
   RefreshSession.initialize(sequelize);
   UserToken.initialize(sequelize);
+  AdminAuditLog.initialize(sequelize);
   
   await sequelize.authenticate();
 

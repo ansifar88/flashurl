@@ -4,7 +4,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Link2, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { notify, notifyApiError } from "@/lib/notifications";
 import { resetPassword } from "@/services/auth.service";
 
 function ResetPasswordContent() {
@@ -29,21 +29,21 @@ function ResetPasswordContent() {
     if (!token.trim() || token.trim().length < 16) {
       const msg = "A valid password reset token is required.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "reset-pw-error");
       return;
     }
 
     if (newPassword.length < 8 || newPassword.length > 128) {
       const msg = "New password must be between 8 and 128 characters.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "reset-pw-error");
       return;
     }
 
     if (newPassword !== confirmPassword) {
       const msg = "Passwords do not match.";
       setFormError(msg);
-      toast.error(msg);
+      notify.error(msg, "reset-pw-error");
       return;
     }
 
@@ -54,15 +54,15 @@ function ResetPasswordContent() {
         newPassword,
       });
 
-      toast.success("Password reset successfully. Please sign in.");
+      notify.success("Password reset successfully. Please sign in.");
       router.replace("/login");
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Unable to reset password. The link may have expired.";
+      const message = notifyApiError(
+        err,
+        "Unable to reset password. The link may have expired.",
+        "reset-pw-error",
+      );
       setFormError(message);
-      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

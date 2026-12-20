@@ -19,6 +19,7 @@ import {
   markUserEmailVerified,
   updateUserPasswordRecord,
 } from "../../users/repositories/user.repository";
+import type { UserRole } from "../../users/models/user.model";
 import {
   createRefreshSession,
   findRefreshSessionById,
@@ -59,6 +60,7 @@ export interface LoginResult {
     id: string;
     name: string;
     email: string;
+    role: UserRole;
   };
   accessToken: string;
   refreshToken: string;
@@ -142,6 +144,7 @@ export async function loginUser(
       id: user.id,
       name: user.name,
       email: user.email,
+      role: user.role,
     },
     accessToken,
     refreshToken,

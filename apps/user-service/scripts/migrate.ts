@@ -6,6 +6,7 @@ import { sequelize } from "../src/infrastructure/database/connection";
 import * as createUsers from "../migrations/001-create-users";
 import * as addUserRole from "../migrations/002-add-user-role";
 import * as createAuthSessionsAndTokens from "../migrations/003-create-auth-sessions-and-tokens";
+import * as createAdminAuditLogs from "../migrations/004-create-admin-audit-logs";
 
 const migrator = new Umzug<QueryInterface>({
   migrations: [
@@ -23,6 +24,11 @@ const migrator = new Umzug<QueryInterface>({
       name: "003-create-auth-sessions-and-tokens",
       up: createAuthSessionsAndTokens.up,
       down: createAuthSessionsAndTokens.down,
+    },
+    {
+      name: "004-create-admin-audit-logs",
+      up: createAdminAuditLogs.up,
+      down: createAdminAuditLogs.down,
     },
   ],
 

@@ -13,7 +13,7 @@ export class ServiceClientError extends Error {
 }
 
 interface ServiceRequestOptions {
-  serviceName: "URL Service" | "Analytics Service";
+  serviceName: "URL Service" | "Analytics Service" | "User Service";
   baseUrl: string;
   path: string;
   cookie?: string;

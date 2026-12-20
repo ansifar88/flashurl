@@ -42,11 +42,16 @@ router.use((req, res, next) => {
 
   const isUrlRoute =
     path === "/api/v1/urls" ||
-    path.startsWith("/api/v1/urls/");
+    path.startsWith("/api/v1/urls/") ||
+    path === "/api/v1/admin/urls" ||
+    path.startsWith("/api/v1/admin/urls/");
 
   const isUserRoute =
     path === "/api/v1/users" ||
-    path.startsWith("/api/v1/users/");
+    path.startsWith("/api/v1/users/") ||
+    path === "/api/v1/admin/users" ||
+    path.startsWith("/api/v1/admin/users/") ||
+    path === "/api/v1/admin/activity";
 
   const isAnalyticsRoute =
     path === "/api/v1/analytics" ||

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/auth-context";
+import { notify, notifyApiError } from "@/lib/notifications";
 import { verifyEmail } from "@/services/auth.service";
 
 type VerifyState = "idle" | "verifying" | "verified" | "error";
@@ -47,6 +48,10 @@ function VerifyEmailContent() {
 
         setState("verified");
         setMessage("Your email address has been verified successfully.");
+        notify.success(
+          "Your email address has been verified.",
+          "verify-email-success",
+        );
         if (isAuthenticated) {
           await refreshUser();
         }
@@ -54,9 +59,11 @@ function VerifyEmailContent() {
         if (!active) return;
         setState("error");
         setMessage(
-          err instanceof Error
-            ? err.message
-            : "Verification link is invalid or has expired.",
+          notifyApiError(
+            err,
+            "Verification link is invalid or has expired.",
+            "verify-email-error",
+          ),
         );
       }
     }

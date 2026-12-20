@@ -14,9 +14,11 @@ import { rateLimiter } from "./middleware/rate-limiter";
 import { errorHandler } from "./middleware/error-handler";
 import { handleProxyError } from "./utils/proxy-error-handler";
 import { authenticate } from "./middleware/authenticate";
+import { requireAdmin } from "./middleware/require-admin";
 import { stripIdentityHeaders } from "./middleware/strip-identity-headers";
 import { healthRouter } from "./routes/health.routes";
 import { dashboardRouter } from "./modules/dashboard/routes/dashboard.routes";
+import { adminGatewayRouter } from "./modules/admin/routes/admin.routes";
 
 const app = express();
 
@@ -177,6 +179,9 @@ app.post("/api/v1/users/auth/logout-all", authenticate);
 app.post("/api/v1/users/auth/resend-verification", authenticate);
 
 app.use(dashboardRouter);
+
+app.use("/api/v1/admin", authenticate, requireAdmin);
+app.use("/api/v1/admin", adminGatewayRouter);
 
 
 // URL and User Service proxies

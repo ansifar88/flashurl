@@ -1,5 +1,7 @@
 import { apiRequest } from "@/lib/api/client";
 
+export type UserRole = "user" | "admin";
+
 export interface LoginPayload {
   email: string;
   password: string;
@@ -9,12 +11,26 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  role: UserRole;
 }
 
 export interface AuthProfile extends AuthUser {
   isActive: boolean;
   emailVerifiedAt: string | null;
   createdAt: string;
+}
+
+export function normalizeUserRole(role: unknown): UserRole {
+  return role === "admin" ? "admin" : "user";
+}
+
+export function normalizeAuthProfile(
+  profile: Omit<AuthProfile, "role"> & { role?: unknown },
+): AuthProfile {
+  return {
+    ...profile,
+    role: normalizeUserRole(profile.role),
+  };
 }
 
 interface LoginResponse {
@@ -32,7 +48,14 @@ export async function login(payload: LoginPayload) {
 }
 
 export async function getCurrentUser() {
-  return apiRequest<AuthProfile>("/api/v1/users/me");
+  const response = await apiRequest<
+    Omit<AuthProfile, "role"> & { role?: unknown }
+  >("/api/v1/users/me");
+
+  return {
+    ...response,
+    data: normalizeAuthProfile(response.data),
+  };
 }
 
 export async function logout() {
@@ -78,13 +101,20 @@ export interface UpdateProfilePayload {
 }
 
 export async function updateProfile(payload: UpdateProfilePayload) {
-  return apiRequest<AuthProfile>("/api/v1/users/me", {
+  const response = await apiRequest<
+    Omit<AuthProfile, "role"> & { role?: unknown }
+  >("/api/v1/users/me", {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
   });
+
+  return {
+    ...response,
+    data: normalizeAuthProfile(response.data),
+  };
 }
 
 export interface ChangePasswordPayload {

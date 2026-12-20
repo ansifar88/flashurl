@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 import { useDashboard } from "@/contexts/dashboard-context";
-import { ApiError } from "@/lib/api/client";
+import { notify, notifyApiError } from "@/lib/notifications";
 import { getUserUrls } from "@/services/url.service";
 import {
   getUrlAnalyticsOverview,
@@ -125,7 +125,9 @@ export default function UrlDetailPage({
   useEffect(() => {
     if (!isValidCode) {
       setIsLoading(false);
-      setError("Invalid short code format.");
+      const msg = "Invalid short code format.";
+      setError(msg);
+      notify.error(msg, "url-detail-error");
       return;
     }
 
@@ -150,7 +152,9 @@ export default function UrlDetailPage({
 
         if (!match) {
           setUrlItem(null);
-          setError("Short URL not found in your account.");
+          const msg = "Short URL not found in your account.";
+          setError(msg);
+          notify.error(msg, "url-detail-error");
           return;
         }
 
@@ -187,9 +191,11 @@ export default function UrlDetailPage({
           const err = overviewResult.reason;
           if (!(err instanceof DOMException && err.name === "AbortError")) {
             setOverviewError(
-              err instanceof ApiError
-                ? err.message
-                : "Unable to load click overview for this URL.",
+              notifyApiError(
+                err,
+                "Unable to load click overview for this URL.",
+                "url-detail-analytics-error",
+              ),
             );
           }
         }
@@ -202,6 +208,11 @@ export default function UrlDetailPage({
             setDailyError(
               "Daily click breakdown is currently unavailable from the analytics service.",
             );
+            notifyApiError(
+              err,
+              "Daily click breakdown is currently unavailable.",
+              "url-detail-analytics-error",
+            );
           }
         }
 
@@ -209,20 +220,46 @@ export default function UrlDetailPage({
           setDevices(deviceResult.value.data);
         } else {
           setDevices(null);
+          if (
+            !(
+              deviceResult.reason instanceof DOMException &&
+              deviceResult.reason.name === "AbortError"
+            )
+          ) {
+            notifyApiError(
+              deviceResult.reason,
+              "Unable to load device breakdown.",
+              "url-detail-analytics-error",
+            );
+          }
         }
 
         if (countryResult.status === "fulfilled") {
           setCountries(countryResult.value.data);
         } else {
           setCountries([]);
+          if (
+            !(
+              countryResult.reason instanceof DOMException &&
+              countryResult.reason.name === "AbortError"
+            )
+          ) {
+            notifyApiError(
+              countryResult.reason,
+              "Unable to load country breakdown.",
+              "url-detail-analytics-error",
+            );
+          }
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (!controller.signal.aborted) {
           setError(
-            err instanceof ApiError
-              ? err.message
-              : "Unable to load URL details.",
+            notifyApiError(
+              err,
+              "Unable to load URL details.",
+              "url-detail-error",
+            ),
           );
         }
       } finally {
@@ -259,8 +296,15 @@ export default function UrlDetailPage({
         if (controller.signal.aborted) return;
         setReferrers(res.data);
         setRefPagination(res.meta.pagination);
-      } catch {
-        // Handled cleanly
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          notifyApiError(
+            err,
+            "Unable to load referrer statistics.",
+            "url-detail-referrers-error",
+          );
+        }
       } finally {
         if (!controller.signal.aborted) {
           setIsLoadingRefs(false);
@@ -302,8 +346,15 @@ export default function UrlDetailPage({
         if (controller.signal.aborted) return;
         setRecentClicks(res.data);
         setClicksPagination(res.meta.pagination);
-      } catch {
-        // Handled cleanly
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          notifyApiError(
+            err,
+            "Unable to load recent clicks.",
+            "url-detail-clicks-error",
+          );
+        }
       } finally {
         if (!controller.signal.aborted) {
           setIsLoadingClicks(false);

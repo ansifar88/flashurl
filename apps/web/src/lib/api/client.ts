@@ -146,14 +146,30 @@ async function parseResponse<T, M>(
   try {
     body = await response.json();
   } catch {
+    if ([502, 503, 504].includes(response.status)) {
+      throw new ApiError(
+        "Service is temporarily unavailable. Please try again shortly.",
+        response.status,
+        "SERVICE_UNAVAILABLE",
+      );
+    }
+    if (response.status === 429) {
+      throw new ApiError(
+        "Too many requests. Please wait a moment and try again.",
+        response.status,
+        "RATE_LIMIT_EXCEEDED",
+      );
+    }
     throw new ApiError(
-      "Invalid JSON response from API Gateway",
+      response.status >= 500
+        ? "An unexpected server error occurred. Please try again."
+        : "Unexpected response from server.",
       response.status,
     );
   }
 
   if (typeof body !== "object" || body === null || !("success" in body)) {
-    throw new ApiError("Invalid response from API Gateway", response.status);
+    throw new ApiError("Unexpected response from API Gateway", response.status);
   }
 
   if (!response.ok || !body.success) {

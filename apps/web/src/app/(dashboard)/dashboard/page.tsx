@@ -19,7 +19,7 @@ import {
 
 import { useAuth } from "@/contexts/auth-context";
 import { useDashboard } from "@/contexts/dashboard-context";
-import { ApiError } from "@/lib/api/client";
+import { notifyApiError } from "@/lib/notifications";
 import {
   getAnalyticsOverview,
   getTopUrls,
@@ -118,9 +118,11 @@ export default function DashboardPage() {
         }
         if (!controller.signal.aborted) {
           setAnalyticsError(
-            error instanceof ApiError
-              ? error.message
-              : "Unable to load analytics overview.",
+            notifyApiError(
+              error,
+              "Unable to load analytics overview.",
+              "dashboard-analytics-error",
+            ),
           );
         }
       } finally {
@@ -164,9 +166,11 @@ export default function DashboardPage() {
           }
           if (!controller.signal.aborted) {
             setUrlsError(
-              fallbackErr instanceof ApiError
-                ? fallbackErr.message
-                : "Unable to load recent URLs.",
+              notifyApiError(
+                fallbackErr,
+                "Unable to load recent URLs.",
+                "dashboard-urls-error",
+              ),
             );
           }
         }
