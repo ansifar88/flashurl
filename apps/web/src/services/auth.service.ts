@@ -41,6 +41,12 @@ export async function logout() {
   });
 }
 
+export async function logoutAllDevices() {
+  return apiRequest<null>("/api/v1/users/auth/logout-all", {
+    method: "POST",
+  });
+}
+
 export interface RegisterPayload {
   name: string;
   email: string;
@@ -52,12 +58,132 @@ export interface RegisterResponse {
   name: string;
   email: string;
   isActive: boolean;
+  emailVerifiedAt?: string | null;
   createdAt: string;
 }
 
 export async function register(payload: RegisterPayload) {
   return apiRequest<RegisterResponse>("/api/v1/users/register", {
     method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface UpdateProfilePayload {
+  name?: string;
+  email?: string;
+}
+
+export async function updateProfile(payload: UpdateProfilePayload) {
+  return apiRequest<AuthProfile>("/api/v1/users/me", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export async function changePassword(payload: ChangePasswordPayload) {
+  return apiRequest<null>("/api/v1/users/me/password", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export async function forgotPassword(payload: ForgotPasswordPayload) {
+  return apiRequest<null>("/api/v1/users/auth/forgot-password", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  newPassword: string;
+}
+
+export async function resetPassword(payload: ResetPasswordPayload) {
+  return apiRequest<null>("/api/v1/users/auth/reset-password", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface VerifyEmailPayload {
+  token: string;
+}
+
+export async function verifyEmail(payload: VerifyEmailPayload) {
+  return apiRequest<{ emailVerifiedAt: string }>(
+    "/api/v1/users/auth/verify-email",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function resendVerificationEmail() {
+  return apiRequest<null>("/api/v1/users/auth/resend-verification", {
+    method: "POST",
+  });
+}
+
+export interface ActiveSession {
+  id: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  lastUsedAt: string;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+export async function getActiveSessions(signal?: AbortSignal) {
+  return apiRequest<ActiveSession[]>("/api/v1/users/me/sessions", { signal });
+}
+
+export async function revokeSession(sessionId: string) {
+  return apiRequest<{ revokedCurrent: boolean }>(
+    `/api/v1/users/me/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export interface DeleteAccountPayload {
+  password: string;
+}
+
+export async function deleteAccount(payload: DeleteAccountPayload) {
+  return apiRequest<null>("/api/v1/users/me", {
+    method: "DELETE",
     headers: {
       "Content-Type": "application/json",
     },

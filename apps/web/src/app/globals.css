@@ -2929,3 +2929,63 @@ a:focus-visible {
   font-weight: 600;
   word-break: break-all;
 }
+
+/* =========================================================
+   PHASE 3 — ACCOUNT SELF-SERVICE, SESSIONS & AUTH LINKS
+   ========================================================= */
+
+.auth-forgot-link {
+  color: var(--accent-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.auth-forgot-link:hover {
+  text-decoration: underline;
+}
+
+.verify-status-card {
+  display: grid;
+  gap: 8px;
+}
+
+.session-list {
+  display: grid;
+  gap: 10px;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.session-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.danger-zone-card {
+  border-color: var(--danger-border);
+  background: #fffafa;
+}
+
+/* Align password fields inside modal-form with auth-password-wrapper */
+.modal-form .auth-password-wrapper input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 42px 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  font-size: 13px;
+}

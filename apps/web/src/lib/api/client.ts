@@ -53,6 +53,9 @@ function isAuthEndpoint(path: string): boolean {
     "/api/v1/users/auth/register",
     "/api/v1/users/auth/refresh",
     "/api/v1/users/auth/logout",
+    "/api/v1/users/auth/forgot-password",
+    "/api/v1/users/auth/reset-password",
+    "/api/v1/users/auth/verify-email",
     "/api/v1/users/register",
   ].some((endpoint) => path.split("?")[0] === endpoint);
 }

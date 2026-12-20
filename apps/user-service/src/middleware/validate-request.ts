@@ -10,7 +10,8 @@ export function validateRequest(
     const result = schema.safeParse(req.body);
 
     if (!result.success) {
-      next(new AppError(ErrorCode.VALIDATION_ERROR));
+      const firstIssue = result.error.issues[0]?.message;
+      next(new AppError(ErrorCode.VALIDATION_ERROR, firstIssue));
       return;
     }
 

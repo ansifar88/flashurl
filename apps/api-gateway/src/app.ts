@@ -90,6 +90,37 @@ app.use(
   }),
 );
 
+// Password reset & verification email rate limits
+app.use(
+  "/api/v1/users/auth/forgot-password",
+  rateLimiter({
+    scope: "forgot-password",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 5,
+    message: "Too many password reset requests. Try again later.",
+  }),
+);
+
+app.use(
+  "/api/v1/users/auth/reset-password",
+  rateLimiter({
+    scope: "reset-password",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 10,
+    message: "Too many reset attempts. Try again later.",
+  }),
+);
+
+app.use(
+  "/api/v1/users/auth/resend-verification",
+  rateLimiter({
+    scope: "resend-verification",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 5,
+    message: "Too many verification email requests. Try again later.",
+  }),
+);
+
 // Request body size limit
 app.use(express.json({ limit: "1mb" }));
 
@@ -108,8 +139,15 @@ app.patch("/api/v1/urls/:shortCode", authenticate);
 
 app.delete("/api/v1/urls/:shortCode", authenticate);
 
-// Protected user profile
+// Protected user profile & account security
 app.get("/api/v1/users/me", authenticate);
+app.patch("/api/v1/users/me", authenticate);
+app.delete("/api/v1/users/me", authenticate);
+app.post("/api/v1/users/me/password", authenticate);
+app.get("/api/v1/users/me/sessions", authenticate);
+app.delete("/api/v1/users/me/sessions/:sessionId", authenticate);
+app.post("/api/v1/users/auth/logout-all", authenticate);
+app.post("/api/v1/users/auth/resend-verification", authenticate);
 
 app.use(dashboardRouter);
 

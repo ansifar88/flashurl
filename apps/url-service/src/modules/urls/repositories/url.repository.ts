@@ -256,6 +256,20 @@ export async function findActiveUrlsByShortCodesAndUserId(
   });
 }
 
+export async function findAllActiveUrlsByUserId(
+  userId: string,
+  transaction: Transaction,
+): Promise<Url[]> {
+  return Url.findAll({
+    where: {
+      userId,
+      isActive: true,
+    },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+}
+
 export async function bulkDeactivateUrlRecords(
   shortCodes: string[],
   userId: string,

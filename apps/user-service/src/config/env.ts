@@ -41,6 +41,12 @@ const envSchema = z.object({
   REFRESH_TOKEN_COOKIE_NAME: z.string().default("flashurl_refresh"),
 
   COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("lax"),
+
+  APP_WEB_URL: z.string().url().default("http://localhost:3000"),
+
+  URL_SERVICE_INTERNAL_URL: z.string().url().default("http://localhost:4001"),
+
+  EMAIL_WEBHOOK_URL: z.string().url().optional(),
 });
 
 const result = envSchema.safeParse(process.env);

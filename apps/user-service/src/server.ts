@@ -2,9 +2,13 @@ import { app } from "./app";
 import { env } from "./config/env";
 import { sequelize } from "./infrastructure/database/connection";
 import { User } from "./modules/users/models/user.model";
+import { RefreshSession } from "./modules/auth/models/refresh-session.model";
+import { UserToken } from "./modules/auth/models/user-token.model";
 
 async function bootstrap(): Promise<void> {
   User.initialize(sequelize);
+  RefreshSession.initialize(sequelize);
+  UserToken.initialize(sequelize);
   
   await sequelize.authenticate();
 

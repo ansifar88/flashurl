@@ -14,6 +14,7 @@ import {
   createUrlRecord,
   deactivateUrlRecord,
   findActiveUrlsByShortCodesAndUserId,
+  findAllActiveUrlsByUserId,
   findUrlByShortCode,
   findUrlByShortCodeAndUserId,
   getUserUrlInventory,
@@ -440,6 +441,36 @@ export async function bulkDeleteUrls(shortCodes: string[], userId: string) {
       deactivatedCount: activeUrls.length,
       shortCodes: targetCodes,
     };
+  });
+}
+
+export async function deactivateAllUrlsForUser(userId: string) {
+  return sequelize.transaction(async (transaction) => {
+    const activeUrls = await findAllActiveUrlsByUserId(userId, transaction);
+
+    if (activeUrls.length === 0) {
+      return { deactivatedCount: 0 };
+    }
+
+    const targetCodes = activeUrls.map((url) => url.shortCode);
+    await bulkDeactivateUrlRecords(targetCodes, userId, transaction);
+
+    for (const url of activeUrls) {
+      await createOutboxEvent(
+        {
+          aggregateId: url.id,
+          aggregateVersion: url.aggregateVersion + 1,
+          eventType: UrlEventType.DELETED,
+          payload: {
+            id: url.id,
+            shortCode: url.shortCode,
+          },
+        },
+        transaction,
+      );
+    }
+
+    return { deactivatedCount: activeUrls.length };
   });
 }
 

@@ -1,37 +1,283 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   CheckCircle2,
-  Clock,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Laptop,
   LogOut,
+  MailCheck,
   RefreshCw,
+  Save,
   ShieldCheck,
-  UserRound,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/contexts/auth-context";
+import { ApiError } from "@/lib/api/client";
+import {
+  changePassword,
+  deleteAccount,
+  getActiveSessions,
+  logoutAllDevices,
+  resendVerificationEmail,
+  revokeSession,
+  updateProfile,
+  type ActiveSession,
+} from "@/services/auth.service";
 import { formatDateTime } from "@/lib/utils/url";
+import { Modal } from "@/components/ui/Modal";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { Skeleton } from "@/components/ui/Skeleton";
+
+function formatUserAgent(ua: string | null): string {
+  if (!ua) return "Unknown device";
+
+  let browser = "Browser";
+  if (ua.includes("Edg/")) browser = "Edge";
+  else if (ua.includes("Chrome/")) browser = "Chrome";
+  else if (ua.includes("Firefox/")) browser = "Firefox";
+  else if (ua.includes("Safari/") && !ua.includes("Chrome/")) browser = "Safari";
+  else if (ua.includes("curl/")) browser = "curl CLI";
+
+  let os = "";
+  if (ua.includes("Mac OS X")) os = "macOS";
+  else if (ua.includes("Windows")) os = "Windows";
+  else if (ua.includes("Linux")) os = "Linux";
+  else if (ua.includes("iPhone") || ua.includes("iPad")) os = "iOS";
+  else if (ua.includes("Android")) os = "Android";
+
+  return os ? `${browser} on ${os}` : browser;
+}
 
 export default function SettingsPage() {
-  const { user, refreshUser, logout } = useAuth();
+  const { user, refreshUser, setUserProfile, clearLocalSession, logout } =
+    useAuth();
   const router = useRouter();
 
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  // Profile edit state
+  const [name, setName] = useState(user?.name ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+
+  // Change password state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  // Sessions state
+  const [sessions, setSessions] = useState<ActiveSession[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(true);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  async function handleRefreshProfile() {
-    if (isRefreshing) return;
+  // Deactivate account modal state
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [showDeletePw, setShowDeletePw] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeactivating, setIsDeactivating] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name);
+      setEmail(user.email);
+    }
+  }, [user]);
+
+  const loadSessions = useCallback(async (signal?: AbortSignal) => {
+    setIsLoadingSessions(true);
+    setSessionsError(null);
     try {
-      setIsRefreshing(true);
-      await refreshUser();
-      toast.success("Account profile refreshed.");
-    } catch {
-      toast.error("Unable to refresh profile right now.");
+      const res = await getActiveSessions(signal);
+      if (signal?.aborted) return;
+      setSessions(res.data);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setSessionsError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to load active sessions.",
+      );
     } finally {
-      setIsRefreshing(false);
+      if (!signal?.aborted) {
+        setIsLoadingSessions(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadSessions(controller.signal);
+    return () => controller.abort();
+  }, [loadSessions]);
+
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || isSavingProfile) return;
+
+    setProfileError(null);
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || trimmedName.length > 100) {
+      setProfileError("Name must be between 1 and 100 characters.");
+      return;
+    }
+
+    if (
+      !trimmedEmail ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) ||
+      trimmedEmail.length > 254
+    ) {
+      setProfileError("Please enter a valid email address.");
+      return;
+    }
+
+    const payload: { name?: string; email?: string } = {};
+    if (trimmedName !== user.name) payload.name = trimmedName;
+    if (trimmedEmail !== user.email.toLowerCase()) payload.email = trimmedEmail;
+
+    if (payload.name === undefined && payload.email === undefined) {
+      setProfileError("No profile changes detected.");
+      return;
+    }
+
+    try {
+      setIsSavingProfile(true);
+      const res = await updateProfile(payload);
+      setUserProfile(res.data);
+      toast.success(
+        payload.email
+          ? "Profile updated. Please verify your new email address."
+          : "Profile updated successfully.",
+      );
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? err.message : "Unable to update profile.";
+      setProfileError(msg);
+      toast.error(msg);
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (isResendingVerification) return;
+    try {
+      setIsResendingVerification(true);
+      await resendVerificationEmail();
+      toast.success("Verification email sent. Check your inbox.");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to send verification email.";
+      toast.error(msg);
+      await refreshUser();
+    } finally {
+      setIsResendingVerification(false);
+    }
+  }
+
+  async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isChangingPassword) return;
+
+    setPasswordError(null);
+
+    if (!currentPassword) {
+      setPasswordError("Please enter your current password.");
+      return;
+    }
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      setPasswordError("New password must be between 8 and 128 characters.");
+      return;
+    }
+
+    if (newPassword === currentPassword) {
+      setPasswordError("New password must be different from current password.");
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError("New passwords do not match.");
+      return;
+    }
+
+    try {
+      setIsChangingPassword(true);
+      await changePassword({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      toast.success("Password updated and other sessions signed out.");
+      void loadSessions();
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to update password.";
+      setPasswordError(msg);
+      toast.error(msg);
+    } finally {
+      setIsChangingPassword(false);
+    }
+  }
+
+  async function handleRevokeSession(sessionId: string) {
+    if (revokingId) return;
+    try {
+      setRevokingId(sessionId);
+      const res = await revokeSession(sessionId);
+      if (res.data.revokedCurrent) {
+        clearLocalSession();
+        toast.success("Current session signed out.");
+        router.replace("/login");
+        return;
+      }
+      setSessions((prev) => prev.filter((item) => item.id !== sessionId));
+      toast.success("Session revoked.");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Unable to revoke session.",
+      );
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  async function handleLogoutAll() {
+    if (isLoggingOutAll) return;
+    try {
+      setIsLoggingOutAll(true);
+      await logoutAllDevices();
+      clearLocalSession();
+      toast.success("Signed out of all devices.");
+      router.replace("/login");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to sign out of all devices.",
+      );
+    } finally {
+      setIsLoggingOutAll(false);
     }
   }
 
@@ -49,6 +295,33 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleDeactivateAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isDeactivating) return;
+
+    setDeleteError(null);
+    if (!deletePassword) {
+      setDeleteError("Please enter your password to confirm deactivation.");
+      return;
+    }
+
+    try {
+      setIsDeactivating(true);
+      await deleteAccount({ password: deletePassword });
+      clearLocalSession();
+      toast.success("Your account has been deactivated.");
+      router.replace("/login");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to deactivate account.";
+      setDeleteError(msg);
+    } finally {
+      setIsDeactivating(false);
+    }
+  }
+
   const initials =
     user?.name
       ?.trim()
@@ -62,11 +335,11 @@ export default function SettingsPage() {
     <div className="dashboard-page">
       <div className="page-header-row">
         <div>
-          <p className="eyebrow">ACCOUNT</p>
-          <h1>Profile &amp; Session</h1>
+          <p className="eyebrow">ACCOUNT &amp; SECURITY</p>
+          <h1>Profile &amp; Settings</h1>
           <p className="welcome-description">
-            View your verified FlashURL account information and manage your
-            active session.
+            Update your profile, verify your email, manage passwords, and
+            control active device sessions.
           </p>
         </div>
 
@@ -74,11 +347,10 @@ export default function SettingsPage() {
           <button
             type="button"
             className="btn-secondary btn-sm"
-            onClick={handleRefreshProfile}
-            disabled={isRefreshing}
+            onClick={() => void refreshUser()}
           >
             <RefreshCw size={14} />
-            {isRefreshing ? "Refreshing..." : "Refresh profile"}
+            Refresh profile
           </button>
 
           <button
@@ -117,114 +389,430 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="account-detail-list">
-            <div className="account-detail-row">
-              <span>Full name</span>
-              <strong>{user?.name || "—"}</strong>
+          <form onSubmit={handleSaveProfile} className="modal-form" noValidate>
+            {profileError && (
+              <div className="form-alert-error" role="alert">
+                {profileError}
+              </div>
+            )}
+
+            <div className="form-field">
+              <label htmlFor="settings-name">Full name</label>
+              <input
+                id="settings-name"
+                type="text"
+                value={name}
+                maxLength={100}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (profileError) setProfileError(null);
+                }}
+                disabled={isSavingProfile}
+                required
+              />
             </div>
 
-            <div className="account-detail-row">
-              <span>Email address</span>
-              <strong>{user?.email || "—"}</strong>
+            <div className="form-field">
+              <label htmlFor="settings-email">Email address</label>
+              <input
+                id="settings-email"
+                type="email"
+                value={email}
+                maxLength={254}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (profileError) setProfileError(null);
+                }}
+                disabled={isSavingProfile}
+                required
+              />
+              <p className="form-hint">
+                Changing your email resets verification status until confirmed.
+              </p>
             </div>
 
-            <div className="account-detail-row">
-              <span>Account ID</span>
-              <strong className="mono-inline">{user?.id || "—"}</strong>
+            <div className="account-detail-list">
+              <div className="account-detail-row">
+                <span>Account ID</span>
+                <strong className="mono-inline">{user?.id || "—"}</strong>
+              </div>
+              <div className="account-detail-row">
+                <span>Member since</span>
+                <strong>
+                  {user?.createdAt ? formatDateTime(user.createdAt) : "—"}
+                </strong>
+              </div>
+              <div className="account-detail-row">
+                <span>Email verification</span>
+                <strong>
+                  {user?.emailVerifiedAt ? (
+                    <span className="url-status url-status-active">
+                      <span className="url-status-dot" aria-hidden="true" />
+                      Verified ({formatDateTime(user.emailVerifiedAt)})
+                    </span>
+                  ) : (
+                    <span className="url-status url-status-expired">
+                      <span className="url-status-dot" aria-hidden="true" />
+                      Not verified
+                    </span>
+                  )}
+                </strong>
+              </div>
             </div>
 
-            <div className="account-detail-row">
-              <span>Account status</span>
-              <strong>
-                {user?.isActive ? (
-                  <span className="url-status url-status-active">
-                    <span className="url-status-dot" aria-hidden="true" />
-                    Active
-                  </span>
-                ) : (
-                  <span className="url-status url-status-deleted">
-                    <span className="url-status-dot" aria-hidden="true" />
-                    Inactive
-                  </span>
-                )}
-              </strong>
-            </div>
+            <div className="page-header-actions">
+              <button
+                type="submit"
+                className="btn-primary btn-sm"
+                disabled={isSavingProfile}
+              >
+                <Save size={14} />
+                {isSavingProfile ? "Saving..." : "Save profile"}
+              </button>
 
-            <div className="account-detail-row">
-              <span>Email verification</span>
-              <strong>
-                {user?.emailVerifiedAt
-                  ? `Verified (${formatDateTime(user.emailVerifiedAt)})`
-                  : "Not verified"}
-              </strong>
+              {!user?.emailVerifiedAt && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={handleResendVerification}
+                  disabled={isResendingVerification}
+                >
+                  <MailCheck size={14} />
+                  {isResendingVerification
+                    ? "Sending..."
+                    : "Resend verification email"}
+                </button>
+              )}
             </div>
-
-            <div className="account-detail-row">
-              <span>Member since</span>
-              <strong>
-                {user?.createdAt ? formatDateTime(user.createdAt) : "—"}
-              </strong>
-            </div>
-          </div>
+          </form>
         </div>
 
-        <div className="content-card" style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <div className="section-heading">
+        <div className="content-card">
+          <div className="section-heading" style={{ marginBottom: 16 }}>
             <div>
-              <p className="eyebrow">AUTHENTICATION</p>
-              <h2>Session &amp; Security</h2>
+              <p className="eyebrow">SECURITY</p>
+              <h2>Change password</h2>
             </div>
             <span className="widget-icon teal">
-              <ShieldCheck size={17} />
+              <KeyRound size={17} />
             </span>
           </div>
 
-          <div className="account-detail-list">
-            <div className="account-detail-row">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                <CheckCircle2 size={15} style={{ color: "var(--success)" }} />
-                Cookie-based session
-              </span>
-              <strong>HTTP-only cookies</strong>
+          <form
+            onSubmit={handleChangePassword}
+            className="modal-form"
+            noValidate
+          >
+            {passwordError && (
+              <div className="form-alert-error" role="alert">
+                {passwordError}
+              </div>
+            )}
+
+            <div className="form-field">
+              <label htmlFor="current-password">Current password</label>
+              <div className="auth-password-wrapper">
+                <input
+                  id="current-password"
+                  type={showCurrentPw ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="Enter current password"
+                  value={currentPassword}
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  disabled={isChangingPassword}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-password-toggle"
+                  onClick={() => setShowCurrentPw((v) => !v)}
+                  aria-label={
+                    showCurrentPw ? "Hide password" : "Show password"
+                  }
+                >
+                  {showCurrentPw ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
 
-            <div className="account-detail-row">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                <Clock size={15} style={{ color: "var(--accent)" }} />
-                Token refresh
-              </span>
-              <strong>Automatic (15m access)</strong>
+            <div className="form-field">
+              <label htmlFor="new-password">New password</label>
+              <div className="auth-password-wrapper">
+                <input
+                  id="new-password"
+                  type={showNewPw ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                  value={newPassword}
+                  maxLength={128}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  disabled={isChangingPassword}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-password-toggle"
+                  onClick={() => setShowNewPw((v) => !v)}
+                  aria-label={showNewPw ? "Hide password" : "Show password"}
+                >
+                  {showNewPw ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
 
-            <div className="account-detail-row">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-                <UserRound size={15} style={{ color: "var(--text-muted)" }} />
-                Profile editing
-              </span>
-              <strong>Read-only in API</strong>
+            <div className="form-field">
+              <label htmlFor="confirm-new-password">Confirm new password</label>
+              <input
+                id="confirm-new-password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="Re-enter new password"
+                value={confirmNewPassword}
+                maxLength={128}
+                onChange={(e) => {
+                  setConfirmNewPassword(e.target.value);
+                  if (passwordError) setPasswordError(null);
+                }}
+                disabled={isChangingPassword}
+                required
+              />
             </div>
+
+            <p className="form-hint">
+              Updating your password automatically signs out all other active
+              devices while keeping this browser signed in.
+            </p>
+
+            <div>
+              <button
+                type="submit"
+                className="btn-primary btn-sm"
+                disabled={isChangingPassword}
+              >
+                <ShieldCheck size={15} />
+                {isChangingPassword ? "Updating..." : "Update password"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section className="content-card">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">ACTIVE SESSIONS</p>
+            <h2>Devices &amp; refresh tokens</h2>
+            <p className="welcome-description">
+              Manage active HTTP-only refresh sessions associated with your
+              account.
+            </p>
           </div>
 
-          <p className="welcome-description">
-            Your authentication tokens are stored exclusively in HTTP-only
-            cookies (<span className="mono-inline">flashurl_access</span> and{" "}
-            <span className="mono-inline">flashurl_refresh</span>) managed by
-            the API Gateway. Signing out clears both cookies immediately.
-          </p>
-
-          <div>
+          <div className="page-header-actions">
             <button
               type="button"
-              className="btn-danger"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
+              className="btn-secondary btn-sm"
+              onClick={() => void loadSessions()}
+              disabled={isLoadingSessions}
             >
-              <LogOut size={16} />
-              {isLoggingOut ? "Signing out..." : "Sign out of FlashURL"}
+              <RefreshCw size={14} />
+              Refresh
+            </button>
+
+            <button
+              type="button"
+              className="btn-danger btn-sm"
+              onClick={handleLogoutAll}
+              disabled={isLoggingOutAll || sessions.length === 0}
+            >
+              <LogOut size={14} />
+              {isLoggingOutAll ? "Signing out..." : "Sign out of all devices"}
             </button>
           </div>
         </div>
+
+        <div style={{ marginTop: 16 }}>
+          {sessionsError && (
+            <ErrorBanner
+              message={sessionsError}
+              onRetry={() => void loadSessions()}
+            />
+          )}
+
+          {isLoadingSessions && (
+            <div style={{ display: "grid", gap: 10 }}>
+              <Skeleton style={{ height: 58, width: "100%" }} />
+              <Skeleton style={{ height: 58, width: "100%" }} />
+            </div>
+          )}
+
+          {!isLoadingSessions && !sessionsError && sessions.length === 0 && (
+            <p className="welcome-description">
+              No active tracked refresh sessions found. Sign in again to create
+              a tracked session.
+            </p>
+          )}
+
+          {!isLoadingSessions && !sessionsError && sessions.length > 0 && (
+            <div className="session-list">
+              {sessions.map((session) => (
+                <div className="session-item" key={session.id}>
+                  <div className="session-info">
+                    <span className="widget-icon teal">
+                      <Laptop size={16} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <strong>{formatUserAgent(session.userAgent)}</strong>
+                        {session.isCurrent && (
+                          <span className="url-status url-status-active">
+                            <CheckCircle2 size={11} />
+                            Current session
+                          </span>
+                        )}
+                      </div>
+                      <p className="welcome-description">
+                        {session.ipAddress ? `${session.ipAddress} · ` : ""}
+                        Last active {formatDateTime(session.lastUsedAt)} ·
+                        Expires {formatDateTime(session.expiresAt)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => handleRevokeSession(session.id)}
+                    disabled={revokingId === session.id}
+                  >
+                    {revokingId === session.id ? "Revoking..." : "Revoke"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
+
+      <section className="content-card danger-zone-card">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow" style={{ color: "var(--danger)" }}>
+              DANGER ZONE
+            </p>
+            <h2>Deactivate account</h2>
+            <p className="welcome-description">
+              Deactivating your account disables sign-in immediately, revokes
+              all sessions, and deactivates your active shortened URLs.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="btn-danger btn-sm"
+            onClick={() => {
+              setDeletePassword("");
+              setDeleteError(null);
+              setDeactivateOpen(true);
+            }}
+          >
+            <Trash2 size={14} />
+            Deactivate account
+          </button>
+        </div>
+      </section>
+
+      <Modal
+        open={deactivateOpen}
+        onClose={() => setDeactivateOpen(false)}
+        title="Confirm account deactivation"
+        subtitle="Enter your password to permanently deactivate this account and all active links."
+        size="sm"
+        disableClose={isDeactivating}
+      >
+        <form
+          onSubmit={handleDeactivateAccount}
+          className="modal-form"
+          noValidate
+        >
+          <div className="delete-warning-box">
+            <AlertTriangle size={18} className="delete-warning-icon" />
+            <div>
+              <p className="delete-warning-title">
+                This will disable your FlashURL account
+              </p>
+              <p className="delete-warning-desc">
+                You will be signed out across all devices and your shortened
+                links will stop redirecting immediately.
+              </p>
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="deactivate-password">Confirm password</label>
+            <div className="auth-password-wrapper">
+              <input
+                id="deactivate-password"
+                type={showDeletePw ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={deletePassword}
+                onChange={(e) => {
+                  setDeletePassword(e.target.value);
+                  if (deleteError) setDeleteError(null);
+                }}
+                disabled={isDeactivating}
+                required
+              />
+              <button
+                type="button"
+                className="auth-password-toggle"
+                onClick={() => setShowDeletePw((v) => !v)}
+                aria-label={showDeletePw ? "Hide password" : "Show password"}
+              >
+                {showDeletePw ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+          </div>
+
+          {deleteError && (
+            <div className="form-alert-error" role="alert">
+              {deleteError}
+            </div>
+          )}
+
+          <div className="modal-footer-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setDeactivateOpen(false)}
+              disabled={isDeactivating}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-danger"
+              disabled={isDeactivating}
+            >
+              {isDeactivating ? "Deactivating..." : "Deactivate account"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -28,6 +28,11 @@ export const ErrorCode = {
   // User Service
   USER_NOT_FOUND: "USER_NOT_FOUND",
   INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+  INVALID_CURRENT_PASSWORD: "INVALID_CURRENT_PASSWORD",
+  INVALID_OR_EXPIRED_TOKEN: "INVALID_OR_EXPIRED_TOKEN",
+  EMAIL_ALREADY_VERIFIED: "EMAIL_ALREADY_VERIFIED",
+  SESSION_NOT_FOUND: "SESSION_NOT_FOUND",
+  ACCOUNT_INACTIVE: "ACCOUNT_INACTIVE",
   UNAUTHORIZED: "UNAUTHORIZED",
   FORBIDDEN: "FORBIDDEN",
   EMAIL_ALREADY_EXISTS: "EMAIL_ALREADY_EXISTS",
@@ -96,6 +101,26 @@ export const ERROR_DEFINITIONS: Record<
   INVALID_CREDENTIALS: {
     message: "Invalid email or password",
     statusCode: 401,
+  },
+  INVALID_CURRENT_PASSWORD: {
+    message: "Current password is incorrect",
+    statusCode: 403,
+  },
+  INVALID_OR_EXPIRED_TOKEN: {
+    message: "Verification or reset token is invalid or has expired",
+    statusCode: 400,
+  },
+  EMAIL_ALREADY_VERIFIED: {
+    message: "Email address is already verified",
+    statusCode: 409,
+  },
+  SESSION_NOT_FOUND: {
+    message: "Session not found",
+    statusCode: 404,
+  },
+  ACCOUNT_INACTIVE: {
+    message: "Account is deactivated",
+    statusCode: 403,
   },
   UNAUTHORIZED: {
     message: "Authentication required",

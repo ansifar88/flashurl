@@ -25,6 +25,8 @@ interface AuthContextValue {
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  setUserProfile: (profile: AuthProfile) => void;
+  clearLocalSession: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -49,6 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
       }
     }
+  }, []);
+
+  const setUserProfile = useCallback((profile: AuthProfile) => {
+    setUser(profile);
+  }, []);
+
+  const clearLocalSession = useCallback(() => {
+    setUser(null);
   }, []);
 
   useEffect(() => {
@@ -118,6 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         refreshUser,
+        setUserProfile,
+        clearLocalSession,
       }}
     >
       {children}

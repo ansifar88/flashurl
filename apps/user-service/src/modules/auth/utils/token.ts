@@ -1,25 +1,28 @@
-
 import { env } from "../../../config/env";
 
-const ACCESS_SECRET = new TextEncoder().encode(
-  env.JWT_ACCESS_SECRET
-);
+const ACCESS_SECRET = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
+const REFRESH_SECRET = new TextEncoder().encode(env.JWT_REFRESH_SECRET);
 
-const REFRESH_SECRET = new TextEncoder().encode(
-  env.JWT_REFRESH_SECRET
-);
-
-interface VerifiedToken {
+export interface VerifiedAccessToken {
   userId: string;
+  tokenVersion?: number;
+}
+
+export interface VerifiedRefreshToken {
+  userId: string;
+  sessionId: string;
+  familyId: string;
 }
 
 export async function generateAccessToken(
-  userId: string
+  userId: string,
+  tokenVersion = 1,
 ): Promise<string> {
   const { SignJWT } = await import("jose");
 
   return new SignJWT({
     token_use: "access",
+    tv: tokenVersion,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
@@ -31,15 +34,19 @@ export async function generateAccessToken(
 }
 
 export async function generateRefreshToken(
-  userId: string
+  userId: string,
+  sessionId: string,
+  familyId: string,
 ): Promise<string> {
   const { SignJWT } = await import("jose");
 
   return new SignJWT({
     token_use: "refresh",
+    family_id: familyId,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
+    .setJti(sessionId)
     .setIssuer(env.JWT_ISSUER)
     .setAudience(env.JWT_AUDIENCE)
     .setIssuedAt()
@@ -48,8 +55,8 @@ export async function generateRefreshToken(
 }
 
 export async function verifyAccessToken(
-  token: string
-): Promise<VerifiedToken> {
+  token: string,
+): Promise<VerifiedAccessToken> {
   const { jwtVerify } = await import("jose");
 
   const { payload } = await jwtVerify(token, ACCESS_SECRET, {
@@ -62,12 +69,15 @@ export async function verifyAccessToken(
     throw new Error("Invalid access token");
   }
 
-  return { userId: payload.sub };
+  return {
+    userId: payload.sub,
+    tokenVersion: typeof payload.tv === "number" ? payload.tv : undefined,
+  };
 }
 
 export async function verifyRefreshToken(
-  token: string
-): Promise<VerifiedToken> {
+  token: string,
+): Promise<VerifiedRefreshToken> {
   const { jwtVerify } = await import("jose");
 
   const { payload } = await jwtVerify(token, REFRESH_SECRET, {
@@ -76,9 +86,18 @@ export async function verifyRefreshToken(
     algorithms: ["HS256"],
   });
 
-  if (payload.token_use !== "refresh" || !payload.sub) {
+  if (
+    payload.token_use !== "refresh" ||
+    !payload.sub ||
+    typeof payload.jti !== "string" ||
+    typeof payload.family_id !== "string"
+  ) {
     throw new Error("Invalid refresh token");
   }
 
-  return { userId: payload.sub };
+  return {
+    userId: payload.sub,
+    sessionId: payload.jti,
+    familyId: payload.family_id,
+  };
 }

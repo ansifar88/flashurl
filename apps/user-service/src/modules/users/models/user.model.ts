@@ -20,6 +20,7 @@ export class User extends Model<
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
   declare role: CreationOptional<UserRole>;
+  declare tokenVersion: CreationOptional<number>;
 
   static initialize(sequelize: Sequelize): void {
     User.init(
@@ -76,6 +77,12 @@ export class User extends Model<
           type: DataTypes.ENUM("user", "admin"),
           allowNull: false,
           defaultValue: "user",
+        },
+        tokenVersion: {
+          type: DataTypes.INTEGER.UNSIGNED,
+          allowNull: false,
+          defaultValue: 1,
+          field: "token_version",
         },
       },
       {
