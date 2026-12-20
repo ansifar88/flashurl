@@ -8,7 +8,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:migrate:undo": "tsx scripts/migrate.ts down"
+    "db:migrate:undo": "tsx scripts/migrate.ts down",
+    "test": "tsx --test tests/unit/**/*.test.ts"
   },
   "dependencies": {
     "@flashurl/contracts": "^1.0.0",

@@ -12,6 +12,7 @@ import {
 import { resolveShortCode } from "../services/redirect.service";
 
 import { publishClickEvent } from "../../../infrastructure/kafka/producers/click-event.producer";
+import { extractGeoMetadata } from "../../../utils/geo";
 
 export async function handleRedirect(
   req: Request,
@@ -29,7 +30,9 @@ export async function handleRedirect(
   // 2. Return the redirect immediately.
   res.redirect(302, url.originalUrl);
 
-  // 3. Prepare click event metadata.
+  // 3. Prepare click event metadata (privacy-safe coarse geo, no raw IP PII).
+  const geo = extractGeoMetadata(req);
+
   const clickEvent: UrlClickedEvent = {
     eventId: randomUUID(),
     eventType: UrlEventType.CLICKED,
@@ -41,6 +44,8 @@ export async function handleRedirect(
       referrer: req.get("referer") ?? null,
       userAgent: req.get("user-agent") ?? null,
       ipAddress: null,
+      countryCode: geo.countryCode,
+      region: geo.region,
     },
   };
 

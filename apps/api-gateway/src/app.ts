@@ -121,6 +121,33 @@ app.use(
   }),
 );
 
+// URL creation rate limit (stricter for guests, higher for signed-in users)
+app.post(
+  "/api/v1/urls",
+  rateLimiter({
+    scope: "url-create",
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 20,
+    message: "Too many URLs created recently. Try again later.",
+    keyResolver: (req) => {
+      const hasSessionCookie = req.headers.cookie?.includes(
+        `${env.ACCESS_TOKEN_COOKIE_NAME}=`,
+      );
+      const ip = (req.ip || req.socket.remoteAddress || "unknown").replace(
+        /^::ffff:/,
+        "",
+      );
+      return hasSessionCookie ? `auth-ip:${ip}` : `guest-ip:${ip}`;
+    },
+    limitResolver: (req) => {
+      const hasSessionCookie = req.headers.cookie?.includes(
+        `${env.ACCESS_TOKEN_COOKIE_NAME}=`,
+      );
+      return hasSessionCookie ? 60 : 20;
+    },
+  }),
+);
+
 // Request body size limit
 app.use(express.json({ limit: "1mb" }));
 
@@ -160,6 +187,7 @@ app.use(
   createProxyMiddleware({
     target: env.REDIRECT_SERVICE_URL,
     changeOrigin: true,
+    xfwd: true,
     proxyTimeout: 15_000,
     timeout: 15_000,
     pathFilter: (path) => {

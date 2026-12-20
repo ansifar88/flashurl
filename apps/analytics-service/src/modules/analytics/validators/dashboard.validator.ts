@@ -28,11 +28,17 @@ const timezoneSchema = z
     }
   }, "Invalid IANA timezone.");
 
+export const excludeBotsSchema = z
+  .enum(["true", "false"])
+  .optional()
+  .transform((val) => val === "true");
+
 export const dashboardOverviewQuerySchema = z
   .object({
     from: dateSchema.optional(),
     to: dateSchema.optional(),
     timezone: timezoneSchema.default("UTC"),
+    excludeBots: excludeBotsSchema,
   })
   .strict()
   .superRefine((value, context) => {

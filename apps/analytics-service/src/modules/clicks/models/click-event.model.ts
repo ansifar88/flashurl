@@ -16,6 +16,12 @@ export class ClickEvent extends Model<
   declare shortCode: string;
   declare referrer: CreationOptional<string | null>;
   declare userAgent: CreationOptional<string | null>;
+  declare deviceType: CreationOptional<string>;
+  declare browser: CreationOptional<string>;
+  declare os: CreationOptional<string>;
+  declare isBot: CreationOptional<boolean>;
+  declare countryCode: CreationOptional<string | null>;
+  declare region: CreationOptional<string | null>;
   declare clickedAt: Date;
   declare createdAt: CreationOptional<Date>;
 
@@ -52,6 +58,45 @@ export class ClickEvent extends Model<
           field: "user_agent",
         },
 
+        deviceType: {
+          type: DataTypes.STRING(32),
+          allowNull: false,
+          defaultValue: "Unknown",
+          field: "device_type",
+        },
+
+        browser: {
+          type: DataTypes.STRING(64),
+          allowNull: false,
+          defaultValue: "Unknown",
+          field: "browser",
+        },
+
+        os: {
+          type: DataTypes.STRING(64),
+          allowNull: false,
+          defaultValue: "Unknown",
+          field: "os",
+        },
+
+        isBot: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+          field: "is_bot",
+        },
+
+        countryCode: {
+          type: DataTypes.STRING(8),
+          allowNull: true,
+          field: "country_code",
+        },
+
+        region: {
+          type: DataTypes.STRING(100),
+          allowNull: true,
+        },
+
         clickedAt: {
           type: DataTypes.DATE,
           allowNull: false,
@@ -84,6 +129,14 @@ export class ClickEvent extends Model<
           {
             fields: ["clicked_at"],
             name: "idx_click_events_clicked_at",
+          },
+          {
+            fields: ["short_code", "is_bot", "clicked_at"],
+            name: "idx_click_events_short_bot_clicked",
+          },
+          {
+            fields: ["country_code"],
+            name: "idx_click_events_country_code",
           },
         ],
       },

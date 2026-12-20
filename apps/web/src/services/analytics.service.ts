@@ -1,11 +1,15 @@
-import { apiRequest } from "@/lib/api/client";
+import { apiRawRequest, apiRequest } from "@/lib/api/client";
 import type { UrlInventoryMeta } from "@/types/url";
 import type {
   AnalyticsDateMeta,
   AnalyticsRangeQuery,
   BulkClickCount,
+  CountryStat,
   DailyClickStat,
   DashboardOverview,
+  DeviceBreakdown,
+  RecentClickItem,
+  RecentClicksQuery,
   ReferrerStat,
   TopUrlsMeta,
   TopUrlsQuery,
@@ -13,6 +17,7 @@ import type {
   UrlAnalyticsOverview,
   UrlDailyClicksQuery,
   UrlReferrersQuery,
+  UrlScopedAnalyticsQuery,
   UserTrafficPoint,
 } from "@/types/analytics";
 
@@ -25,6 +30,9 @@ function buildRangeParams(query: AnalyticsRangeQuery = {}): URLSearchParams {
   }
   if (query.timezone) {
     params.set("timezone", query.timezone);
+  }
+  if (query.excludeBots) {
+    params.set("excludeBots", "true");
   }
 
   return params;
@@ -67,6 +75,61 @@ export async function getTopUrls(
   );
 }
 
+export async function getUserDeviceAnalytics(
+  query: AnalyticsRangeQuery = {},
+  signal?: AbortSignal,
+) {
+  const qs = buildRangeParams(query).toString();
+  return apiRequest<DeviceBreakdown, AnalyticsDateMeta>(
+    `/api/v1/analytics/devices${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export async function getUserCountryAnalytics(
+  query: TopUrlsQuery = {},
+  signal?: AbortSignal,
+) {
+  const params = buildRangeParams(query);
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+
+  const qs = params.toString();
+  return apiRequest<CountryStat[], TopUrlsMeta>(
+    `/api/v1/analytics/countries${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export async function getUserRecentClicks(
+  query: RecentClicksQuery = {},
+  signal?: AbortSignal,
+) {
+  const params = buildRangeParams(query);
+  if (query.shortCode) params.set("shortCode", query.shortCode);
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+
+  const qs = params.toString();
+  return apiRequest<RecentClickItem[], TopUrlsMeta>(
+    `/api/v1/analytics/recent-clicks${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export async function exportAnalyticsCsv(
+  query: AnalyticsRangeQuery & { shortCode?: string } = {},
+): Promise<Blob> {
+  const params = buildRangeParams(query);
+  if (query.shortCode) params.set("shortCode", query.shortCode);
+  params.set("format", "csv");
+
+  const response = await apiRawRequest(
+    `/api/v1/analytics/export?${params.toString()}`,
+  );
+  return response.blob();
+}
+
 export async function getBulkClickCounts(
   shortCodes: string[],
   signal?: AbortSignal,
@@ -83,9 +146,11 @@ export async function getBulkClickCounts(
 export async function getUrlAnalyticsOverview(
   shortCode: string,
   signal?: AbortSignal,
+  excludeBots = false,
 ) {
+  const qs = excludeBots ? "?excludeBots=true" : "";
   return apiRequest<UrlAnalyticsOverview>(
-    `/api/v1/analytics/${encodeURIComponent(shortCode)}`,
+    `/api/v1/analytics/${encodeURIComponent(shortCode)}${qs}`,
     { signal },
   );
 }
@@ -101,6 +166,7 @@ export async function getUrlDailyClicks(
   if (query.page !== undefined) params.set("page", String(query.page));
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.order) params.set("order", query.order);
+  if (query.excludeBots) params.set("excludeBots", "true");
 
   const qs = params.toString();
   return apiRequest<DailyClickStat[], UrlInventoryMeta>(
@@ -122,10 +188,66 @@ export async function getUrlReferrers(
   if (query.search) params.set("search", query.search);
   if (query.sortBy) params.set("sortBy", query.sortBy);
   if (query.order) params.set("order", query.order);
+  if (query.excludeBots) params.set("excludeBots", "true");
 
   const qs = params.toString();
   return apiRequest<ReferrerStat[], UrlInventoryMeta>(
     `/api/v1/analytics/${encodeURIComponent(shortCode)}/referrers${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export async function getUrlDeviceAnalytics(
+  shortCode: string,
+  query: UrlScopedAnalyticsQuery = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  if (query.excludeBots) params.set("excludeBots", "true");
+
+  const qs = params.toString();
+  return apiRequest<DeviceBreakdown>(
+    `/api/v1/analytics/${encodeURIComponent(shortCode)}/devices${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export async function getUrlCountryAnalytics(
+  shortCode: string,
+  query: UrlScopedAnalyticsQuery = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.excludeBots) params.set("excludeBots", "true");
+
+  const qs = params.toString();
+  return apiRequest<CountryStat[], UrlInventoryMeta>(
+    `/api/v1/analytics/${encodeURIComponent(shortCode)}/countries${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export async function getUrlRecentClicks(
+  shortCode: string,
+  query: UrlScopedAnalyticsQuery = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.excludeBots) params.set("excludeBots", "true");
+
+  const qs = params.toString();
+  return apiRequest<RecentClickItem[], UrlInventoryMeta>(
+    `/api/v1/analytics/${encodeURIComponent(shortCode)}/clicks${qs ? `?${qs}` : ""}`,
     { signal },
   );
 }

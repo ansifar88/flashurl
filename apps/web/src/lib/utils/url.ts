@@ -281,6 +281,35 @@ export function formatDisplayShortUrl(shortUrl: string): string {
   return shortUrl.replace(/^https?:\/\//, "");
 }
 
+const regionDisplayNames =
+  typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
+    ? new Intl.DisplayNames(["en"], { type: "region" })
+    : null;
+
+export function formatCountryLabel(
+  countryCode: string | null | undefined,
+  region?: string | null,
+): string {
+  if (!countryCode || countryCode === "Unknown") {
+    return "Unknown";
+  }
+
+  const normalized = countryCode.trim().toUpperCase();
+  if (normalized === "LOCAL") {
+    return "Local Network";
+  }
+
+  let baseLabel = normalized;
+  if (/^[A-Z]{2}$/.test(normalized) && regionDisplayNames) {
+    const fullName = regionDisplayNames.of(normalized);
+    if (fullName && fullName !== normalized) {
+      baseLabel = `${fullName} (${normalized})`;
+    }
+  }
+
+  return region ? `${baseLabel} · ${region}` : baseLabel;
+}
+
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {

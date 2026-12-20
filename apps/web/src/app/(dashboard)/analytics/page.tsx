@@ -8,28 +8,44 @@ import {
   Activity,
   ArrowUpRight,
   BarChart3,
+  Bot,
   CheckCircle2,
+  Clock,
+  Download,
+  Globe,
   Info,
+  Laptop,
   Link2,
+  MonitorSmartphone,
   MousePointerClick,
   RefreshCw,
   Search,
   Share2,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { ApiError } from "@/lib/api/client";
 import {
+  exportAnalyticsCsv,
   getAnalyticsOverview,
   getTopUrls,
   getUrlAnalyticsOverview,
+  getUrlCountryAnalytics,
   getUrlDailyClicks,
+  getUrlDeviceAnalytics,
   getUrlReferrers,
+  getUserCountryAnalytics,
+  getUserDeviceAnalytics,
+  getUserRecentClicks,
   getUserTraffic,
 } from "@/services/analytics.service";
 import { getUserUrls } from "@/services/url.service";
 import type {
+  CountryStat,
   DailyClickStat,
   DashboardOverview,
+  DeviceBreakdown,
+  RecentClickItem,
   ReferrerStat,
   TopUrlStat,
   UrlAnalyticsOverview,
@@ -37,6 +53,8 @@ import type {
 } from "@/types/analytics";
 import type { UrlInventoryItem, UrlPagination } from "@/types/url";
 import {
+  formatCountryLabel,
+  formatDateTime,
   formatNumber,
   getBrowserTimezone,
   getPresetDateRange,
@@ -45,6 +63,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { BreakdownCard } from "@/components/analytics/BreakdownCard";
 
 const TrafficChart = dynamic(
   () =>
@@ -68,6 +87,7 @@ function AnalyticsContent() {
   const initialRange = getPresetDateRange(30, timezone);
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
+  const [excludeBots, setExcludeBots] = useState(false);
   const [rangeError, setRangeError] = useState<string | null>(null);
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
@@ -78,6 +98,14 @@ function AnalyticsContent() {
   );
   const [topPage, setTopPage] = useState(1);
 
+  const [deviceBreakdown, setDeviceBreakdown] =
+    useState<DeviceBreakdown | null>(null);
+  const [countries, setCountries] = useState<CountryStat[]>([]);
+  const [recentClicks, setRecentClicks] = useState<RecentClickItem[]>([]);
+  const [recentPagination, setRecentPagination] =
+    useState<UrlPagination | null>(null);
+  const [recentPage, setRecentPage] = useState(1);
+
   const [userUrls, setUserUrls] = useState<UrlInventoryItem[]>([]);
   const [selectedShortCode, setSelectedShortCode] = useState(initialShortCode);
 
@@ -85,6 +113,8 @@ function AnalyticsContent() {
     null,
   );
   const [urlDaily, setUrlDaily] = useState<DailyClickStat[]>([]);
+  const [urlDevices, setUrlDevices] = useState<DeviceBreakdown | null>(null);
+  const [urlCountries, setUrlCountries] = useState<CountryStat[]>([]);
   const [urlReferrers, setUrlReferrers] = useState<ReferrerStat[]>([]);
   const [refPagination, setRefPagination] = useState<UrlPagination | null>(null);
   const [refPage, setRefPage] = useState(1);
@@ -93,6 +123,7 @@ function AnalyticsContent() {
 
   const [isLoadingMain, setIsLoadingMain] = useState(true);
   const [isLoadingPerUrl, setIsLoadingPerUrl] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [mainError, setMainError] = useState<string | null>(null);
   const [perUrlError, setPerUrlError] = useState<string | null>(null);
   const [perUrlDailyError, setPerUrlDailyError] = useState<string | null>(null);
@@ -113,6 +144,7 @@ function AnalyticsContent() {
     setToDate(next.to);
     setRangeError(null);
     setTopPage(1);
+    setRecentPage(1);
   }
 
   function handleCustomDateChange(nextFrom: string, nextTo: string) {
@@ -124,6 +156,37 @@ function AnalyticsContent() {
     } else {
       setRangeError(null);
       setTopPage(1);
+      setRecentPage(1);
+    }
+  }
+
+  async function handleExportCsv() {
+    if (isExporting || rangeError) return;
+    try {
+      setIsExporting(true);
+      const blob = await exportAnalyticsCsv({
+        from: fromDate,
+        to: toDate,
+        timezone,
+        excludeBots,
+      });
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `flashurl-analytics-${fromDate}-to-${toDate}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(objectUrl);
+      toast.success("Analytics exported as CSV.");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to export analytics right now.",
+      );
+    } finally {
+      setIsExporting(false);
     }
   }
 
@@ -133,7 +196,13 @@ function AnalyticsContent() {
     async function loadUserInventoryForPicker() {
       try {
         const res = await getUserUrls(
-          { page: 1, limit: 100, status: "all", sortBy: "createdAt", order: "desc" },
+          {
+            page: 1,
+            limit: 100,
+            status: "all",
+            sortBy: "createdAt",
+            order: "desc",
+          },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -163,13 +232,20 @@ function AnalyticsContent() {
       setMainError(null);
 
       try {
-        const [overviewRes, trafficRes, topRes] = await Promise.all([
+        const [
+          overviewRes,
+          trafficRes,
+          topRes,
+          devicesRes,
+          countriesRes,
+          recentRes,
+        ] = await Promise.all([
           getAnalyticsOverview(
-            { from: fromDate, to: toDate, timezone },
+            { from: fromDate, to: toDate, timezone, excludeBots },
             controller.signal,
           ),
           getUserTraffic(
-            { from: fromDate, to: toDate, timezone },
+            { from: fromDate, to: toDate, timezone, excludeBots },
             controller.signal,
           ),
           getTopUrls(
@@ -179,6 +255,33 @@ function AnalyticsContent() {
               timezone,
               page: topPage,
               limit: 10,
+              excludeBots,
+            },
+            controller.signal,
+          ),
+          getUserDeviceAnalytics(
+            { from: fromDate, to: toDate, timezone, excludeBots },
+            controller.signal,
+          ),
+          getUserCountryAnalytics(
+            {
+              from: fromDate,
+              to: toDate,
+              timezone,
+              page: 1,
+              limit: 10,
+              excludeBots,
+            },
+            controller.signal,
+          ),
+          getUserRecentClicks(
+            {
+              from: fromDate,
+              to: toDate,
+              timezone,
+              page: recentPage,
+              limit: 10,
+              excludeBots,
             },
             controller.signal,
           ),
@@ -190,6 +293,10 @@ function AnalyticsContent() {
         setTraffic(trafficRes.data);
         setTopUrls(topRes.data);
         setTopPagination(topRes.meta.pagination);
+        setDeviceBreakdown(devicesRes.data);
+        setCountries(countriesRes.data);
+        setRecentClicks(recentRes.data);
+        setRecentPagination(recentRes.meta.pagination);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (!controller.signal.aborted) {
@@ -208,12 +315,23 @@ function AnalyticsContent() {
 
     void loadAnalytics();
     return () => controller.abort();
-  }, [fromDate, toDate, timezone, topPage, rangeError, reloadKey]);
+  }, [
+    fromDate,
+    toDate,
+    timezone,
+    topPage,
+    recentPage,
+    excludeBots,
+    rangeError,
+    reloadKey,
+  ]);
 
   useEffect(() => {
     if (!selectedShortCode || rangeError || !fromDate || !toDate) {
       setUrlOverview(null);
       setUrlDaily([]);
+      setUrlDevices(null);
+      setUrlCountries([]);
       setUrlReferrers([]);
       setRefPagination(null);
       return;
@@ -227,27 +345,50 @@ function AnalyticsContent() {
       setPerUrlDailyError(null);
 
       try {
-        const [ovResult, dailyResult, refResult] = await Promise.allSettled([
-          getUrlAnalyticsOverview(selectedShortCode, controller.signal),
-          getUrlDailyClicks(
-            selectedShortCode,
-            { from: fromDate, to: toDate, page: 1, limit: 90, order: "asc" },
-            controller.signal,
-          ),
-          getUrlReferrers(
-            selectedShortCode,
-            {
-              from: fromDate,
-              to: toDate,
-              page: refPage,
-              limit: 10,
-              search: debouncedRefSearch || undefined,
-              sortBy: "clicks",
-              order: "desc",
-            },
-            controller.signal,
-          ),
-        ]);
+        const [ovResult, dailyResult, refResult, devResult, geoResult] =
+          await Promise.allSettled([
+            getUrlAnalyticsOverview(
+              selectedShortCode,
+              controller.signal,
+              excludeBots,
+            ),
+            getUrlDailyClicks(
+              selectedShortCode,
+              {
+                from: fromDate,
+                to: toDate,
+                page: 1,
+                limit: 90,
+                order: "asc",
+                excludeBots,
+              },
+              controller.signal,
+            ),
+            getUrlReferrers(
+              selectedShortCode,
+              {
+                from: fromDate,
+                to: toDate,
+                page: refPage,
+                limit: 10,
+                search: debouncedRefSearch || undefined,
+                sortBy: "clicks",
+                order: "desc",
+                excludeBots,
+              },
+              controller.signal,
+            ),
+            getUrlDeviceAnalytics(
+              selectedShortCode,
+              { from: fromDate, to: toDate, excludeBots },
+              controller.signal,
+            ),
+            getUrlCountryAnalytics(
+              selectedShortCode,
+              { from: fromDate, to: toDate, page: 1, limit: 8, excludeBots },
+              controller.signal,
+            ),
+          ]);
 
         if (controller.signal.aborted) return;
 
@@ -287,6 +428,18 @@ function AnalyticsContent() {
             setRefPagination(null);
           }
         }
+
+        if (devResult.status === "fulfilled") {
+          setUrlDevices(devResult.value.data);
+        } else {
+          setUrlDevices(null);
+        }
+
+        if (geoResult.status === "fulfilled") {
+          setUrlCountries(geoResult.value.data);
+        } else {
+          setUrlCountries([]);
+        }
       } finally {
         if (!controller.signal.aborted) {
           setIsLoadingPerUrl(false);
@@ -302,6 +455,7 @@ function AnalyticsContent() {
     toDate,
     refPage,
     debouncedRefSearch,
+    excludeBots,
     rangeError,
     reloadKey,
   ]);
@@ -315,7 +469,8 @@ function AnalyticsContent() {
           <p className="eyebrow">ANALYTICS</p>
           <h1>Traffic &amp; Engagement</h1>
           <p className="welcome-description">
-            Click trends, top-performing URLs, and referrer sources ({timezone}).
+            Click trends, device &amp; geo breakdowns, bot filtering, and recent
+            activity ({timezone}).
           </p>
         </div>
 
@@ -362,6 +517,30 @@ function AnalyticsContent() {
             />
           </div>
 
+          <label className="bot-filter-toggle">
+            <input
+              type="checkbox"
+              checked={excludeBots}
+              onChange={(e) => {
+                setExcludeBots(e.target.checked);
+                setTopPage(1);
+                setRecentPage(1);
+                setRefPage(1);
+              }}
+            />
+            <span>Exclude bots</span>
+          </label>
+
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={handleExportCsv}
+            disabled={isLoadingMain || isExporting || Boolean(rangeError)}
+          >
+            <Download size={14} />
+            {isExporting ? "Exporting..." : "Export CSV"}
+          </button>
+
           <button
             type="button"
             className="btn-secondary btn-sm"
@@ -385,8 +564,8 @@ function AnalyticsContent() {
       <div className="info-notice-banner" role="status">
         <Info size={16} />
         <span>
-          Redirect clicks are ingested asynchronously via Kafka. If you just
-          clicked a link, refresh after a few seconds to see updated counts.
+          Redirect clicks are ingested asynchronously via Kafka. Geographic
+          country data is derived from edge headers without storing raw IP PII.
         </span>
       </div>
 
@@ -405,7 +584,11 @@ function AnalyticsContent() {
           )}
           <div className="stat-bottom">
             <span>
-              {fromDate} – {toDate}
+              {excludeBots
+                ? "Human clicks only"
+                : overview?.botClicks
+                  ? `${formatNumber(overview.botClicks)} bot clicks included`
+                  : `${fromDate} – ${toDate}`}
             </span>
           </div>
         </div>
@@ -497,16 +680,160 @@ function AnalyticsContent() {
         </div>
       </section>
 
+      <section className="analytics-breakdown-grid">
+        <BreakdownCard
+          eyebrow="HARDWARE"
+          title="Devices"
+          icon={<MonitorSmartphone size={20} />}
+          items={(deviceBreakdown?.devices ?? []).map((d) => ({
+            label: d.name,
+            clicks: d.clicks,
+          }))}
+          isLoading={isLoadingMain}
+        />
+
+        <BreakdownCard
+          eyebrow="CLIENT"
+          title="Browsers"
+          icon={<Laptop size={20} />}
+          items={(deviceBreakdown?.browsers ?? []).map((b) => ({
+            label: b.name,
+            clicks: b.clicks,
+          }))}
+          isLoading={isLoadingMain}
+        />
+
+        <BreakdownCard
+          eyebrow="PLATFORM"
+          title="Operating systems"
+          icon={<Laptop size={20} />}
+          items={(deviceBreakdown?.operatingSystems ?? []).map((o) => ({
+            label: o.name,
+            clicks: o.clicks,
+          }))}
+          isLoading={isLoadingMain}
+        />
+      </section>
+
+      <section className="dashboard-bottom-grid">
+        <BreakdownCard
+          eyebrow="GEOGRAPHY"
+          title="Countries"
+          icon={<Globe size={20} />}
+          items={countries.map((c) => ({
+            label: formatCountryLabel(c.countryCode),
+            clicks: c.clicks,
+          }))}
+          isLoading={isLoadingMain}
+          emptyTitle="No geographic clicks yet"
+          emptyDescription="Country breakdown is resolved from client IP GeoIP lookup and proxy geo headers."
+        />
+
+        <div className="content-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">LEADERBOARD</p>
+              <h2>Top performing URLs</h2>
+            </div>
+            <span className="period-label">
+              {topPagination
+                ? `${formatNumber(topPagination.total)} clicked links`
+                : "By clicks"}
+            </span>
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            {isLoadingMain ? (
+              <div style={{ display: "grid", gap: 8 }}>
+                <Skeleton style={{ height: 42, width: "100%" }} />
+                <Skeleton style={{ height: 42, width: "100%" }} />
+              </div>
+            ) : topUrls.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Link2 size={20} />}
+                title="No top URLs for this range"
+                description="Once links receive clicks during the selected dates, they will rank here."
+              />
+            ) : (
+              <>
+                <div className="url-table-wrapper" style={{ display: "block" }}>
+                  <table className="url-table">
+                    <thead>
+                      <tr>
+                        <th>Short code</th>
+                        <th>Clicks</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {topUrls.map((item) => (
+                        <tr key={item.shortCode}>
+                          <td>
+                            <Link
+                              href={`/urls/${item.shortCode}`}
+                              className="url-short-code"
+                            >
+                              {item.shortCode}
+                            </Link>
+                          </td>
+                          <td style={{ fontWeight: 650 }}>
+                            {formatNumber(item.clicks)}
+                          </td>
+                          <td>
+                            <div className="url-actions-cell">
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={() => {
+                                  setSelectedShortCode(item.shortCode);
+                                  setRefPage(1);
+                                }}
+                              >
+                                Inspect
+                              </button>
+                              <Link
+                                href={`/urls/${item.shortCode}`}
+                                className="btn-secondary btn-sm"
+                              >
+                                Details
+                                <ArrowUpRight size={13} />
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {topPagination && (
+                  <Pagination
+                    page={topPage}
+                    totalPages={topPagination.totalPages}
+                    totalItems={topPagination.total}
+                    visibleCount={topUrls.length}
+                    itemLabel="ranked URLs"
+                    isLoading={isLoadingMain}
+                    onPageChange={setTopPage}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
       <section className="content-card">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">LEADERBOARD</p>
-            <h2>Top performing URLs</h2>
+            <p className="eyebrow">ACTIVITY FEED</p>
+            <h2>Recent clicks</h2>
           </div>
           <span className="period-label">
-            {topPagination
-              ? `${formatNumber(topPagination.total)} clicked links`
-              : "By clicks"}
+            {recentPagination
+              ? `${formatNumber(recentPagination.total)} events`
+              : "Latest"}
           </span>
         </div>
 
@@ -516,12 +843,12 @@ function AnalyticsContent() {
               <Skeleton style={{ height: 42, width: "100%" }} />
               <Skeleton style={{ height: 42, width: "100%" }} />
             </div>
-          ) : topUrls.length === 0 ? (
+          ) : recentClicks.length === 0 ? (
             <EmptyState
               compact
-              icon={<Link2 size={20} />}
-              title="No top URLs for this range"
-              description="Once links receive clicks during the selected dates, they will rank here."
+              icon={<Clock size={20} />}
+              title="No recent click events"
+              description="Recent redirect hits across your links will appear here."
             />
           ) : (
             <>
@@ -529,45 +856,52 @@ function AnalyticsContent() {
                 <table className="url-table">
                   <thead>
                     <tr>
-                      <th>Short code</th>
-                      <th>Clicks in range</th>
-                      <th style={{ textAlign: "right" }}>Actions</th>
+                      <th>Time</th>
+                      <th>Link</th>
+                      <th>Device &amp; Client</th>
+                      <th>Country</th>
+                      <th>Referrer</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {topUrls.map((item) => (
-                      <tr key={item.shortCode}>
+                    {recentClicks.map((click) => (
+                      <tr key={click.id}>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {formatDateTime(click.clickedAt)}
+                        </td>
                         <td>
                           <Link
-                            href={`/urls/${item.shortCode}`}
+                            href={`/urls/${click.shortCode}`}
                             className="url-short-code"
                           >
-                            {item.shortCode}
+                            {click.shortCode}
                           </Link>
                         </td>
-                        <td style={{ fontWeight: 650 }}>
-                          {formatNumber(item.clicks)}
+                        <td>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 6,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span>
+                              {click.deviceType} · {click.browser} ({click.os})
+                            </span>
+                            {click.isBot && (
+                              <span className="bot-badge">
+                                <Bot size={11} />
+                                Bot
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td>
-                          <div className="url-actions-cell">
-                            <button
-                              type="button"
-                              className="btn-secondary btn-sm"
-                              onClick={() => {
-                                setSelectedShortCode(item.shortCode);
-                                setRefPage(1);
-                              }}
-                            >
-                              Inspect below
-                            </button>
-                            <Link
-                              href={`/urls/${item.shortCode}`}
-                              className="btn-secondary btn-sm"
-                            >
-                              Full details
-                              <ArrowUpRight size={13} />
-                            </Link>
-                          </div>
+                          {formatCountryLabel(click.countryCode, click.region)}
+                        </td>
+                        <td style={{ wordBreak: "break-all" }}>
+                          {click.referrer || "Direct / None"}
                         </td>
                       </tr>
                     ))}
@@ -575,15 +909,15 @@ function AnalyticsContent() {
                 </table>
               </div>
 
-              {topPagination && (
+              {recentPagination && (
                 <Pagination
-                  page={topPage}
-                  totalPages={topPagination.totalPages}
-                  totalItems={topPagination.total}
-                  visibleCount={topUrls.length}
-                  itemLabel="ranked URLs"
+                  page={recentPage}
+                  totalPages={recentPagination.totalPages}
+                  totalItems={recentPagination.total}
+                  visibleCount={recentClicks.length}
+                  itemLabel="click events"
                   isLoading={isLoadingMain}
-                  onPageChange={setTopPage}
+                  onPageChange={setRecentPage}
                 />
               )}
             </>
@@ -643,7 +977,7 @@ function AnalyticsContent() {
             compact
             icon={<Link2 size={20} />}
             title="No URL selected"
-            description="Create a shortened link to inspect its daily clicks and referrer breakdown."
+            description="Create a shortened link to inspect its daily clicks, devices, and referrer breakdown."
           />
         ) : isLoadingPerUrl ? (
           <div style={{ display: "grid", gap: 12, marginTop: 16 }}>
@@ -683,6 +1017,28 @@ function AnalyticsContent() {
             ) : (
               <TrafficChart data={urlDaily} height={210} />
             )}
+
+            <div className="dashboard-bottom-grid">
+              <BreakdownCard
+                eyebrow="LINK DEVICES"
+                title="Top devices"
+                icon={<MonitorSmartphone size={18} />}
+                items={(urlDevices?.devices ?? []).map((d) => ({
+                  label: d.name,
+                  clicks: d.clicks,
+                }))}
+              />
+
+              <BreakdownCard
+                eyebrow="LINK GEOGRAPHY"
+                title="Top countries"
+                icon={<Globe size={18} />}
+                items={urlCountries.map((c) => ({
+                  label: formatCountryLabel(c.countryCode),
+                  clicks: c.clicks,
+                }))}
+              />
+            </div>
 
             <div>
               <div className="url-toolbar" style={{ margin: "6px 0 12px" }}>

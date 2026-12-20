@@ -14,18 +14,22 @@ interface PaginationOptions {
 
 export interface DailyClicksOptions extends DateRangeFilter, PaginationOptions {
   order?: "asc" | "desc";
+  excludeBots?: boolean;
 }
 
 export interface ReferrerStatsOptions
-  extends DateRangeFilter, PaginationOptions {
+  extends DateRangeFilter,
+    PaginationOptions {
   search?: string;
   sortBy?: "clicks" | "referrer";
   order?: "asc" | "desc";
+  excludeBots?: boolean;
 }
 
 export interface ClickOverview {
   totalClicks: number;
   uniqueReferrers: number;
+  botClicks: number;
 }
 
 export interface DailyClickStat {
@@ -55,6 +59,7 @@ interface CountRow {
 interface OverviewRow {
   totalClicks: number | string;
   uniqueReferrers: number | string;
+  botClicks: number | string;
 }
 
 interface DailyClickRow {
@@ -73,6 +78,7 @@ export interface DashboardOverview {
   expiredUrls: number;
   deletedUrls: number;
   totalClicks: number;
+  botClicks: number;
   urlsWithClicks: number;
 }
 
@@ -80,6 +86,7 @@ export interface DashboardOverviewOptions {
   userId: string;
   fromUtc: Date;
   toUtcExclusive: Date;
+  excludeBots?: boolean;
 }
 
 interface DashboardOverviewRow {
@@ -88,6 +95,7 @@ interface DashboardOverviewRow {
   expiredUrls: number | string;
   deletedUrls: number | string;
   totalClicks: number | string;
+  botClicks: number | string;
   urlsWithClicks: number | string;
 }
 
@@ -100,18 +108,21 @@ export interface UserTrafficDay {
 export interface UserTrafficOptions {
   userId: string;
   days: UserTrafficDay[];
+  excludeBots?: boolean;
 }
 
 export interface UserTrafficStat {
   date: string;
   clicks: number;
 }
+
 export interface TopUrlOptions {
   userId: string;
   fromUtc: Date;
   toUtcExclusive: Date;
   page?: number;
   limit?: number;
+  excludeBots?: boolean;
 }
 
 export interface TopUrlStat {
@@ -139,6 +150,45 @@ interface UrlClickCountRow {
   clicks: number | string;
 }
 
+export interface BreakdownStat {
+  name: string;
+  clicks: number;
+}
+
+export interface DeviceBreakdownResult {
+  devices: BreakdownStat[];
+  browsers: BreakdownStat[];
+  operatingSystems: BreakdownStat[];
+}
+
+export interface CountryStat {
+  countryCode: string;
+  clicks: number;
+}
+
+export interface RecentClickItem {
+  id: string;
+  shortCode: string;
+  referrer: string | null;
+  deviceType: string;
+  browser: string;
+  os: string;
+  countryCode: string | null;
+  region: string | null;
+  isBot: boolean;
+  clickedAt: string;
+}
+
+export interface ScopedClickFilterOptions {
+  userId?: string;
+  shortCode?: string;
+  fromUtc?: Date;
+  toUtcExclusive?: Date;
+  from?: string;
+  to?: string;
+  excludeBots?: boolean;
+}
+
 function buildDateConditions(filters: DateRangeFilter): {
   conditions: string[];
   replacements: Record<string, string>;
@@ -157,6 +207,55 @@ function buildDateConditions(filters: DateRangeFilter): {
   }
 
   return { conditions, replacements };
+}
+
+function buildScopedClickWhere(options: ScopedClickFilterOptions): {
+  joinClause: string;
+  whereSql: string;
+  replacements: Record<string, string | Date>;
+} {
+  const conditions: string[] = [];
+  const replacements: Record<string, string | Date> = {};
+
+  const joinClause = options.userId
+    ? "INNER JOIN url_dimensions d ON d.short_code = c.short_code"
+    : "";
+
+  if (options.userId) {
+    conditions.push("d.user_id = :userId");
+    replacements.userId = options.userId;
+  }
+
+  if (options.shortCode) {
+    conditions.push("c.short_code = :shortCode");
+    replacements.shortCode = options.shortCode;
+  }
+
+  if (options.fromUtc && options.toUtcExclusive) {
+    conditions.push("c.clicked_at >= :fromUtc");
+    conditions.push("c.clicked_at < :toUtcExclusive");
+    replacements.fromUtc = options.fromUtc;
+    replacements.toUtcExclusive = options.toUtcExclusive;
+  } else {
+    if (options.from) {
+      conditions.push("c.clicked_at >= :from");
+      replacements.from = options.from;
+    }
+    if (options.to) {
+      conditions.push("c.clicked_at < DATE_ADD(:to, INTERVAL 1 DAY)");
+      replacements.to = options.to;
+    }
+  }
+
+  if (options.excludeBots) {
+    conditions.push("c.is_bot = false");
+  }
+
+  return {
+    joinClause,
+    whereSql: conditions.length > 0 ? conditions.join(" AND ") : "1 = 1",
+    replacements,
+  };
 }
 
 function buildPagination(options: PaginationOptions) {
@@ -189,7 +288,10 @@ function createPaginatedResult<T>(
 
 export async function getClickOverview(
   shortCode: string,
+  excludeBots = false,
 ): Promise<ClickOverview> {
+  const botFilter = excludeBots ? "AND is_bot = false" : "";
+
   const rows = await sequelize.query<OverviewRow>(
     `
       SELECT
@@ -199,9 +301,10 @@ export async function getClickOverview(
             NULLIF(referrer, ''),
             'Direct / None'
           )
-        ) AS uniqueReferrers
+        ) AS uniqueReferrers,
+        SUM(CASE WHEN is_bot = true THEN 1 ELSE 0 END) AS botClicks
       FROM click_events
-      WHERE short_code = :shortCode
+      WHERE short_code = :shortCode ${botFilter}
     `,
     {
       replacements: { shortCode },
@@ -214,6 +317,7 @@ export async function getClickOverview(
   return {
     totalClicks: Number(result?.totalClicks ?? 0),
     uniqueReferrers: Number(result?.uniqueReferrers ?? 0),
+    botClicks: Number(result?.botClicks ?? 0),
   };
 }
 
@@ -222,11 +326,13 @@ export async function getDailyClicks(
   options: DailyClicksOptions = {},
 ): Promise<PaginatedResult<DailyClickStat>> {
   const { page, limit, offset } = buildPagination(options);
-
   const { conditions, replacements } = buildDateConditions(options);
 
-  const whereClause = ["short_code = :shortCode", ...conditions].join(" AND ");
+  if (options.excludeBots) {
+    conditions.push("is_bot = false");
+  }
 
+  const whereClause = ["short_code = :shortCode", ...conditions].join(" AND ");
   const order = options.order === "asc" ? "ASC" : "DESC";
 
   const queryReplacements = {
@@ -292,10 +398,13 @@ export async function getReferrerStats(
   options: ReferrerStatsOptions = {},
 ): Promise<PaginatedResult<ReferrerStat>> {
   const { page, limit, offset } = buildPagination(options);
-
   const { conditions, replacements } = buildDateConditions(options);
 
   const whereClause = ["short_code = :shortCode", ...conditions];
+
+  if (options.excludeBots) {
+    whereClause.push("is_bot = false");
+  }
 
   if (options.search?.trim()) {
     whereClause.push(
@@ -311,9 +420,7 @@ export async function getReferrerStats(
   }
 
   const where = whereClause.join(" AND ");
-
   const sortBy = options.sortBy === "referrer" ? "referrer" : "clicks";
-
   const order = options.order === "asc" ? "ASC" : "DESC";
 
   const rows = await sequelize.query<ReferrerRow>(
@@ -386,6 +493,8 @@ export async function getReferrerStats(
 export async function getUserDashboardOverview(
   options: DashboardOverviewOptions,
 ): Promise<DashboardOverview> {
+  const botJoinFilter = options.excludeBots ? "AND c.is_bot = false" : "";
+
   const [result] = await sequelize.query<DashboardOverviewRow>(
     `
       SELECT
@@ -414,6 +523,8 @@ export async function getUserDashboardOverview(
 
         COUNT(c.event_id) AS totalClicks,
 
+        SUM(CASE WHEN c.event_id IS NOT NULL AND c.is_bot = true THEN 1 ELSE 0 END) AS botClicks,
+
         COUNT(DISTINCT CASE
           WHEN c.event_id IS NOT NULL
           THEN d.url_id
@@ -425,6 +536,7 @@ export async function getUserDashboardOverview(
         ON c.short_code = d.short_code
         AND c.clicked_at >= :fromUtc
         AND c.clicked_at < :toUtcExclusive
+        ${botJoinFilter}
 
       WHERE d.user_id = :userId
     `,
@@ -444,6 +556,7 @@ export async function getUserDashboardOverview(
     expiredUrls: Number(result.expiredUrls),
     deletedUrls: Number(result.deletedUrls),
     totalClicks: Number(result.totalClicks),
+    botClicks: Number(result.botClicks ?? 0),
     urlsWithClicks: Number(result.urlsWithClicks),
   };
 }
@@ -455,6 +568,7 @@ export async function getUserTraffic(
     return [];
   }
 
+  const botJoinFilter = options.excludeBots ? "AND c.is_bot = false" : "";
   const replacements: Record<string, string | Date> = {
     userId: options.userId,
   };
@@ -494,6 +608,7 @@ export async function getUserTraffic(
         ON c.short_code = d.short_code
         AND c.clicked_at >= buckets.fromUtc
         AND c.clicked_at < buckets.toUtcExclusive
+        ${botJoinFilter}
 
       GROUP BY buckets.date
       ORDER BY buckets.date ASC
@@ -514,6 +629,7 @@ export async function getUserTopUrls(
   options: TopUrlOptions,
 ): Promise<PaginatedResult<TopUrlStat>> {
   const { page, limit, offset } = buildPagination(options);
+  const botFilter = options.excludeBots ? "AND c.is_bot = false" : "";
 
   const replacements = {
     userId: options.userId,
@@ -534,6 +650,7 @@ export async function getUserTopUrls(
           ON c.short_code = d.short_code
           AND c.clicked_at >= :fromUtc
           AND c.clicked_at < :toUtcExclusive
+          ${botFilter}
         WHERE d.user_id = :userId
         GROUP BY d.url_id, d.short_code
         ORDER BY clicks DESC, d.short_code ASC
@@ -555,6 +672,7 @@ export async function getUserTopUrls(
             ON c.short_code = d.short_code
             AND c.clicked_at >= :fromUtc
             AND c.clicked_at < :toUtcExclusive
+            ${botFilter}
           WHERE d.user_id = :userId
           GROUP BY d.url_id
         ) AS top_urls
@@ -615,5 +733,245 @@ export async function getBulkUrlClickCounts(
   return rows.map((row) => ({
     shortCode: row.shortCode,
     clicks: Number(row.clicks),
+  }));
+}
+
+async function queryBreakdownDimension(
+  columnExpr: string,
+  options: ScopedClickFilterOptions,
+): Promise<BreakdownStat[]> {
+  const { joinClause, whereSql, replacements } = buildScopedClickWhere(options);
+
+  const rows = await sequelize.query<{ name: string; clicks: number | string }>(
+    `
+      SELECT
+        ${columnExpr} AS name,
+        COUNT(*) AS clicks
+      FROM click_events c
+      ${joinClause}
+      WHERE ${whereSql}
+      GROUP BY ${columnExpr}
+      ORDER BY clicks DESC, name ASC
+      LIMIT 25
+    `,
+    {
+      replacements,
+      type: QueryTypes.SELECT,
+    },
+  );
+
+  return rows.map((row) => ({
+    name: row.name,
+    clicks: Number(row.clicks),
+  }));
+}
+
+export async function getDeviceBreakdown(
+  options: ScopedClickFilterOptions,
+): Promise<DeviceBreakdownResult> {
+  const [devices, browsers, operatingSystems] = await Promise.all([
+    queryBreakdownDimension("COALESCE(NULLIF(c.device_type, ''), 'Unknown')", options),
+    queryBreakdownDimension("COALESCE(NULLIF(c.browser, ''), 'Unknown')", options),
+    queryBreakdownDimension("COALESCE(NULLIF(c.os, ''), 'Unknown')", options),
+  ]);
+
+  return {
+    devices,
+    browsers,
+    operatingSystems,
+  };
+}
+
+export async function getCountryStats(
+  options: ScopedClickFilterOptions & PaginationOptions,
+): Promise<PaginatedResult<CountryStat>> {
+  const { page, limit, offset } = buildPagination(options);
+  const { joinClause, whereSql, replacements } = buildScopedClickWhere(options);
+
+  const [rows, countRows] = await Promise.all([
+    sequelize.query<{ countryCode: string; clicks: number | string }>(
+      `
+        SELECT
+          COALESCE(NULLIF(c.country_code, ''), 'Unknown') AS countryCode,
+          COUNT(*) AS clicks
+        FROM click_events c
+        ${joinClause}
+        WHERE ${whereSql}
+        GROUP BY COALESCE(NULLIF(c.country_code, ''), 'Unknown')
+        ORDER BY clicks DESC, countryCode ASC
+        LIMIT :limit OFFSET :offset
+      `,
+      {
+        replacements: { ...replacements, limit, offset },
+        type: QueryTypes.SELECT,
+      },
+    ),
+
+    sequelize.query<CountRow>(
+      `
+        SELECT COUNT(*) AS total
+        FROM (
+          SELECT COALESCE(NULLIF(c.country_code, ''), 'Unknown')
+          FROM click_events c
+          ${joinClause}
+          WHERE ${whereSql}
+          GROUP BY COALESCE(NULLIF(c.country_code, ''), 'Unknown')
+        ) AS country_groups
+      `,
+      {
+        replacements,
+        type: QueryTypes.SELECT,
+      },
+    ),
+  ]);
+
+  return createPaginatedResult(
+    rows.map((row) => ({
+      countryCode: row.countryCode,
+      clicks: Number(row.clicks),
+    })),
+    page,
+    limit,
+    Number(countRows[0]?.total ?? 0),
+  );
+}
+
+export async function getRecentClicks(
+  options: ScopedClickFilterOptions & PaginationOptions,
+): Promise<PaginatedResult<RecentClickItem>> {
+  const { page, limit, offset } = buildPagination(options);
+  const { joinClause, whereSql, replacements } = buildScopedClickWhere(options);
+
+  const [rows, countRows] = await Promise.all([
+    sequelize.query<{
+      id: string;
+      shortCode: string;
+      referrer: string | null;
+      deviceType: string;
+      browser: string;
+      os: string;
+      countryCode: string | null;
+      region: string | null;
+      isBot: number | boolean;
+      clickedAt: Date | string;
+    }>(
+      `
+        SELECT
+          c.id AS id,
+          c.short_code AS shortCode,
+          c.referrer AS referrer,
+          c.device_type AS deviceType,
+          c.browser AS browser,
+          c.os AS os,
+          c.country_code AS countryCode,
+          c.region AS region,
+          c.is_bot AS isBot,
+          c.clicked_at AS clickedAt
+        FROM click_events c
+        ${joinClause}
+        WHERE ${whereSql}
+        ORDER BY c.clicked_at DESC, c.id DESC
+        LIMIT :limit OFFSET :offset
+      `,
+      {
+        replacements: { ...replacements, limit, offset },
+        type: QueryTypes.SELECT,
+      },
+    ),
+
+    sequelize.query<CountRow>(
+      `
+        SELECT COUNT(*) AS total
+        FROM click_events c
+        ${joinClause}
+        WHERE ${whereSql}
+      `,
+      {
+        replacements,
+        type: QueryTypes.SELECT,
+      },
+    ),
+  ]);
+
+  const data: RecentClickItem[] = rows.map((row) => ({
+    id: row.id,
+    shortCode: row.shortCode,
+    referrer: row.referrer,
+    deviceType: row.deviceType,
+    browser: row.browser,
+    os: row.os,
+    countryCode: row.countryCode,
+    region: row.region,
+    isBot: Boolean(row.isBot),
+    clickedAt:
+      row.clickedAt instanceof Date
+        ? row.clickedAt.toISOString()
+        : new Date(row.clickedAt).toISOString(),
+  }));
+
+  return createPaginatedResult(
+    data,
+    page,
+    limit,
+    Number(countRows[0]?.total ?? 0),
+  );
+}
+
+export async function getClickEventsForExport(
+  options: ScopedClickFilterOptions,
+  limit = 5000,
+): Promise<RecentClickItem[]> {
+  const { joinClause, whereSql, replacements } = buildScopedClickWhere(options);
+
+  const rows = await sequelize.query<{
+    id: string;
+    shortCode: string;
+    referrer: string | null;
+    deviceType: string;
+    browser: string;
+    os: string;
+    countryCode: string | null;
+    region: string | null;
+    isBot: number | boolean;
+    clickedAt: Date | string;
+  }>(
+    `
+      SELECT
+        c.id AS id,
+        c.short_code AS shortCode,
+        c.referrer AS referrer,
+        c.device_type AS deviceType,
+        c.browser AS browser,
+        c.os AS os,
+        c.country_code AS countryCode,
+        c.region AS region,
+        c.is_bot AS isBot,
+        c.clicked_at AS clickedAt
+      FROM click_events c
+      ${joinClause}
+      WHERE ${whereSql}
+      ORDER BY c.clicked_at DESC, c.id DESC
+      LIMIT :limit
+    `,
+    {
+      replacements: { ...replacements, limit },
+      type: QueryTypes.SELECT,
+    },
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    shortCode: row.shortCode,
+    referrer: row.referrer,
+    deviceType: row.deviceType,
+    browser: row.browser,
+    os: row.os,
+    countryCode: row.countryCode,
+    region: row.region,
+    isBot: Boolean(row.isBot),
+    clickedAt:
+      row.clickedAt instanceof Date
+        ? row.clickedAt.toISOString()
+        : new Date(row.clickedAt).toISOString(),
   }));
 }

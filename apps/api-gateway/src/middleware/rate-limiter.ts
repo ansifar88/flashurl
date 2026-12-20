@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { redis } from "../infrastructure/redis/connection";
 import { ErrorCode } from "@flashurl/errors";
 import { sendGatewayError } from "../utils/gateway-error";
@@ -8,6 +8,8 @@ interface RateLimitOptions {
   maxRequests: number;
   scope: string;
   message?: string;
+  keyResolver?: (req: Request) => Promise<string | null> | string | null;
+  limitResolver?: (req: Request) => Promise<number> | number;
 }
 
 // Atomic Redis operation:
@@ -35,11 +37,26 @@ export function rateLimiter(options: RateLimitOptions): RequestHandler {
   ) {
     throw new Error("Invalid rate limiter configuration.");
   }
-  
+
   return async (req, res, next) => {
     const ip = req.ip || req.socket.remoteAddress || "unknown";
     const normalizedIp = ip.replace(/^::ffff:/, "");
-    const key = `${options.scope}:ip:${normalizedIp}`;
+
+    let customKey: string | null = null;
+    let effectiveMax = maxRequests;
+
+    if (options.keyResolver) {
+      customKey = await options.keyResolver(req);
+    }
+
+    if (options.limitResolver) {
+      effectiveMax = await options.limitResolver(req);
+    }
+
+    const key = customKey
+      ? `${options.scope}:${customKey}`
+      : `${options.scope}:ip:${normalizedIp}`;
+
     try {
       const result = (await redis.eval(
         RATE_LIMIT_SCRIPT,
@@ -49,13 +66,13 @@ export function rateLimiter(options: RateLimitOptions): RequestHandler {
       )) as [number, number];
 
       const [currentCount, ttl] = result;
-      const remaining = Math.max(0, maxRequests - currentCount);
+      const remaining = Math.max(0, effectiveMax - currentCount);
 
-      res.setHeader("X-RateLimit-Limit", maxRequests);
+      res.setHeader("X-RateLimit-Limit", effectiveMax);
       res.setHeader("X-RateLimit-Remaining", remaining);
       res.setHeader("X-RateLimit-Reset", Math.ceil((Date.now() + ttl) / 1000));
 
-      if (currentCount > maxRequests) {
+      if (currentCount > effectiveMax) {
         res.setHeader("Retry-After", Math.max(1, Math.ceil(ttl / 1000)));
 
         sendGatewayError(

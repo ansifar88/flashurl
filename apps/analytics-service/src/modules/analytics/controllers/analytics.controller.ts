@@ -11,13 +11,20 @@ import { AppError, ErrorCode } from "@flashurl/errors";
 import { verifyAnalyticsUrlOwnership } from "../services/url-ownership.service";
 
 import {
+  exportUserAnalytics,
   getAnalyticsOverview,
+  getBulkUrlClickCountsAnalytics,
   getDailyClickAnalytics,
   getReferrerAnalytics,
+  getUrlCountryAnalytics,
+  getUrlDeviceAnalytics,
+  getUrlRecentClickAnalytics,
+  getUserCountryAnalytics,
   getUserDashboardAnalytics,
-  getUserTrafficAnalytics,
+  getUserDeviceAnalytics,
+  getUserRecentClicksAnalytics,
   getUserTopUrlsAnalytics,
-  getBulkUrlClickCountsAnalytics,
+  getUserTrafficAnalytics,
 } from "../services/analytics.service";
 
 function getShortCode(req: Request): string {
@@ -28,6 +35,16 @@ function getShortCode(req: Request): string {
   }
 
   return shortCode;
+}
+
+function getAuthenticatedUserId(res: Response): string {
+  const userId = res.locals.userId;
+
+  if (typeof userId !== "string" || !userId) {
+    throw new AppError(ErrorCode.UNAUTHORIZED);
+  }
+
+  return userId;
 }
 
 async function authorizeAnalyticsAccess(
@@ -53,7 +70,7 @@ export async function getOverview(
 ): Promise<void> {
   try {
     const shortCode = await authorizeAnalyticsAccess(req, res);
-    const data = await getAnalyticsOverview(shortCode);
+    const data = await getAnalyticsOverview(shortCode, req.query);
 
     res
       .status(200)
@@ -114,18 +131,78 @@ export async function getReferrerStats(
   }
 }
 
+export async function getUrlDevices(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const shortCode = await authorizeAnalyticsAccess(req, res);
+    const data = await getUrlDeviceAnalytics(shortCode, req.query);
+
+    res
+      .status(200)
+      .json(
+        createSuccessResponse("Device analytics retrieved successfully", data),
+      );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUrlCountries(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const shortCode = await authorizeAnalyticsAccess(req, res);
+    const result = await getUrlCountryAnalytics(shortCode, req.query);
+
+    res
+      .status(200)
+      .json(
+        createPaginatedResponse(
+          "Country analytics retrieved successfully",
+          result.data,
+          result.pagination,
+        ),
+      );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUrlClicks(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const shortCode = await authorizeAnalyticsAccess(req, res);
+    const result = await getUrlRecentClickAnalytics(shortCode, req.query);
+
+    res
+      .status(200)
+      .json(
+        createPaginatedResponse(
+          "Recent click activity retrieved successfully",
+          result.data,
+          result.pagination,
+        ),
+      );
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getDashboardOverview(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const userId = res.locals.userId;
-
-    if (typeof userId !== "string" || !userId) {
-      throw new AppError(ErrorCode.UNAUTHORIZED);
-    }
-
+    const userId = getAuthenticatedUserId(res);
     const result = await getUserDashboardAnalytics(userId, req.query);
 
     res
@@ -148,8 +225,7 @@ export async function getUserTraffic(
   next: NextFunction,
 ) {
   try {
-    const userId = res.locals.userId as string;
-
+    const userId = getAuthenticatedUserId(res);
     const result = await getUserTrafficAnalytics(userId, req.query);
 
     res
@@ -172,12 +248,7 @@ export async function getUserTopUrls(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const userId = res.locals.userId;
-
-    if (typeof userId !== "string" || !userId) {
-      throw new AppError(ErrorCode.UNAUTHORIZED);
-    }
-
+    const userId = getAuthenticatedUserId(res);
     const result = await getUserTopUrlsAnalytics(userId, req.query);
 
     res.status(200).json(
@@ -195,18 +266,119 @@ export async function getUserTopUrls(
   }
 }
 
+export async function getUserDevices(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = getAuthenticatedUserId(res);
+    const result = await getUserDeviceAnalytics(userId, req.query);
+
+    res
+      .status(200)
+      .json(
+        createSuccessResponse(
+          "User device analytics retrieved successfully",
+          result.data,
+          result.meta,
+        ),
+      );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUserCountries(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = getAuthenticatedUserId(res);
+    const result = await getUserCountryAnalytics(userId, req.query);
+
+    res.status(200).json(
+      createSuccessResponse(
+        "Country analytics retrieved successfully",
+        result.data,
+        {
+          pagination: result.pagination,
+          dateRange: result.dateRange,
+        },
+      ),
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUserRecentClicks(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = getAuthenticatedUserId(res);
+    const result = await getUserRecentClicksAnalytics(userId, req.query);
+
+    res.status(200).json(
+      createSuccessResponse(
+        "Recent clicks retrieved successfully",
+        result.data,
+        {
+          pagination: result.pagination,
+          dateRange: result.dateRange,
+        },
+      ),
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function handleExportAnalytics(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = getAuthenticatedUserId(res);
+    const result = await exportUserAnalytics(userId, req.query);
+
+    if (result.format === "json") {
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="flashurl-analytics.json"',
+      );
+      res.status(200).json(
+        createSuccessResponse(
+          "Analytics exported successfully",
+          result.data,
+          { dateRange: result.dateRange },
+        ),
+      );
+      return;
+    }
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="flashurl-analytics.csv"',
+    );
+    res.status(200).send(result.csv);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getBulkUrlClickCounts(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const userId = res.locals.userId;
-
-    if (typeof userId !== "string" || !userId) {
-      throw new AppError(ErrorCode.UNAUTHORIZED);
-    }
-
+    const userId = getAuthenticatedUserId(res);
     const data = await getBulkUrlClickCountsAnalytics(userId, req.query);
 
     res

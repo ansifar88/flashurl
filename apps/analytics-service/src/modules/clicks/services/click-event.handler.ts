@@ -38,7 +38,13 @@ function isValidClickEvent(value: unknown): value is UrlClickedEvent {
     value.aggregateId === payload.shortCode &&
     (payload.referrer === null || typeof payload.referrer === "string") &&
     (payload.userAgent === null || typeof payload.userAgent === "string") &&
-    (payload.ipAddress === null || typeof payload.ipAddress === "string")
+    (payload.ipAddress === null || typeof payload.ipAddress === "string") &&
+    (payload.countryCode === undefined ||
+      payload.countryCode === null ||
+      typeof payload.countryCode === "string") &&
+    (payload.region === undefined ||
+      payload.region === null ||
+      typeof payload.region === "string")
   );
 }
 

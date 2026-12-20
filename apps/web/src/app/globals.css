@@ -2989,3 +2989,67 @@ a:focus-visible {
   background: #ffffff;
   font-size: 13px;
 }
+
+/* =========================================================
+   PHASE 4 — EXPANDED ANALYTICS BREAKDOWNS & BOT FILTER
+   ========================================================= */
+
+.bot-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bot-filter-toggle input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.analytics-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .analytics-breakdown-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.breakdown-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.bot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.dashboard-bottom-grid .url-table th,
+.dashboard-bottom-grid .url-table td {
+  padding: 10px 6px;
+}
+
+.dashboard-bottom-grid .url-actions-cell {
+  flex-wrap: wrap;
+}

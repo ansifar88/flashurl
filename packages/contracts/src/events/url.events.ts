@@ -50,6 +50,8 @@ export interface UrlClickedPayload {
   referrer: string | null;
   userAgent: string | null;
   ipAddress: string | null;
+  countryCode?: string | null;
+  region?: string | null;
 }
 
 export type UrlCreatedEvent =

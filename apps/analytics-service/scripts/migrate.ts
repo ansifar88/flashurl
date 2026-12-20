@@ -6,6 +6,7 @@ import * as clickEventsMigration from "../migrations/001-create-click-events";
 import * as urlDimensionsMigration from "../migrations/002-create-url-dimensions";
 import * as lastEventAtMigration from "../migrations/003-add-last-event-at-to-url-dimensions";
 import * as urlEventStatesMigration from "../migrations/004-create-url-event-states";
+import * as clickEnrichmentMigration from "../migrations/005-add-click-enrichment-columns";
 
 async function migrate(): Promise<void> {
   const queryInterface = sequelize.getQueryInterface();
@@ -31,6 +32,11 @@ async function migrate(): Promise<void> {
         name: "004-create-url-event-states",
         up: async ({ context }) => urlEventStatesMigration.up(context),
         down: async ({ context }) => urlEventStatesMigration.down(context),
+      },
+      {
+        name: "005-add-click-enrichment-columns",
+        up: async ({ context }) => clickEnrichmentMigration.up(context),
+        down: async ({ context }) => clickEnrichmentMigration.down(context),
       },
     ],
 

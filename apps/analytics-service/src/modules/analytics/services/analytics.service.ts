@@ -2,20 +2,26 @@ import { z } from "zod";
 import { SHORT_CODE_REGEX } from "@flashurl/contracts";
 
 import {
+  getBulkUrlClickCounts,
+  getClickEventsForExport,
   getClickOverview,
+  getCountryStats,
   getDailyClicks,
+  getDeviceBreakdown,
+  getRecentClicks,
   getReferrerStats,
   getUserDashboardOverview,
-  getUserTraffic,
   getUserTopUrls,
-  type TopUrlOptions,
-  getBulkUrlClickCounts,
+  getUserTraffic,
 } from "../repositories/analytics.repository";
 
-import { dashboardOverviewQuerySchema } from "../validators/dashboard.validator";
 import {
-  resolveDateRange,
+  dashboardOverviewQuerySchema,
+  excludeBotsSchema,
+} from "../validators/dashboard.validator";
+import {
   resolveDailyBuckets,
+  resolveDateRange,
 } from "../../../utils/date-range";
 
 const shortCodeSchema = z
@@ -52,8 +58,23 @@ const dateRangeFields = {
   to: dateSchema.optional(),
 };
 
-const dateRangeSchema = z
-  .object(dateRangeFields)
+const paginationFields = {
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+};
+
+const perUrlOverviewQuerySchema = z
+  .object({
+    excludeBots: excludeBotsSchema,
+  })
+  .strict();
+
+const perUrlDateRangeQuerySchema = z
+  .object({
+    ...dateRangeFields,
+    excludeBots: excludeBotsSchema,
+  })
+  .strict()
   .superRefine((value, context) => {
     if (value.from && value.to && value.from > value.to) {
       context.addIssue({
@@ -64,16 +85,12 @@ const dateRangeSchema = z
     }
   });
 
-const paginationFields = {
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-};
-
 const dailyClicksQuerySchema = z
   .object({
     ...dateRangeFields,
     ...paginationFields,
     order: z.enum(["asc", "desc"]).default("desc"),
+    excludeBots: excludeBotsSchema,
   })
   .superRefine((value, context) => {
     if (value.from && value.to && value.from > value.to) {
@@ -92,7 +109,25 @@ const referrerStatsQuerySchema = z
     search: z.string().trim().max(255).optional(),
     sortBy: z.enum(["clicks", "referrer"]).default("clicks"),
     order: z.enum(["asc", "desc"]).default("desc"),
+    excludeBots: excludeBotsSchema,
   })
+  .superRefine((value, context) => {
+    if (value.from && value.to && value.from > value.to) {
+      context.addIssue({
+        code: "custom",
+        path: ["from"],
+        message: "Start date must be before or equal to end date.",
+      });
+    }
+  });
+
+const perUrlPaginatedQuerySchema = z
+  .object({
+    ...dateRangeFields,
+    ...paginationFields,
+    excludeBots: excludeBotsSchema,
+  })
+  .strict()
   .superRefine((value, context) => {
     if (value.from && value.to && value.from > value.to) {
       context.addIssue({
@@ -115,94 +150,17 @@ const bulkUrlClickCountsQuerySchema = z
             .filter(Boolean),
         ),
       ])
-      .pipe(
-        z
-          .array(z.string().regex(SHORT_CODE_REGEX))
-          .min(1)
-          .max(100),
-      ),
+      .pipe(z.array(z.string().regex(SHORT_CODE_REGEX)).min(1).max(100)),
   })
   .strict();
 
-export async function getAnalyticsOverview(shortCode: string) {
-  const validatedShortCode = shortCodeSchema.parse(shortCode);
-
-  return getClickOverview(validatedShortCode);
-}
-
-export async function getDailyClickAnalytics(
-  shortCode: string,
-  query: unknown,
-) {
-  const validatedShortCode = shortCodeSchema.parse(shortCode);
-  const filters = dailyClicksQuerySchema.parse(query);
-
-  return getDailyClicks(validatedShortCode, filters);
-}
-
-export async function getReferrerAnalytics(shortCode: string, query: unknown) {
-  const validatedShortCode = shortCodeSchema.parse(shortCode);
-  const filters = referrerStatsQuerySchema.parse(query);
-
-  return getReferrerStats(validatedShortCode, filters);
-}
-export async function getUserDashboardAnalytics(
-  userId: string,
-  query: unknown,
-) {
-  const validatedQuery = dashboardOverviewQuerySchema.parse(query);
-
-  const dateRange = resolveDateRange(validatedQuery);
-
-  const overview = await getUserDashboardOverview({
-    userId,
-    fromUtc: dateRange.fromUtc,
-    toUtcExclusive: dateRange.toUtcExclusive,
-  });
-
-  return {
-    data: overview,
-    meta: {
-      dateRange: {
-        from: dateRange.from,
-        to: dateRange.to,
-        timezone: dateRange.timezone,
-      },
-    },
-  };
-}
-
-export async function getUserTrafficAnalytics(userId: string, query: unknown) {
-  const validatedQuery = dashboardOverviewQuerySchema.parse(query);
-
-  const dateRange = resolveDateRange(validatedQuery);
-
-  const days = resolveDailyBuckets(dateRange);
-
-  const traffic = await getUserTraffic({
-    userId,
-    days,
-  });
-
-  return {
-    data: traffic,
-    meta: {
-      dateRange: {
-        from: dateRange.from,
-        to: dateRange.to,
-        timezone: dateRange.timezone,
-      },
-    },
-  };
-}
-
-const topUrlsQuerySchema = z
+const userRangePaginationQuerySchema = z
   .object({
     from: dateSchema.optional(),
     to: dateSchema.optional(),
     timezone: timezoneSchema.default("UTC"),
-    page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+    ...paginationFields,
+    excludeBots: excludeBotsSchema,
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -222,14 +180,186 @@ const topUrlsQuerySchema = z
     }
   });
 
-export async function getUserTopUrlsAnalytics(userId: string, query: unknown) {
-  const validatedQuery = topUrlsQuerySchema.parse(query) as {
-    from?: string;
-    to?: string;
-    timezone: string;
-    page: number;
-    limit: number;
+const userRecentClicksQuerySchema = z
+  .object({
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+    timezone: timezoneSchema.default("UTC"),
+    shortCode: shortCodeSchema.optional(),
+    ...paginationFields,
+    excludeBots: excludeBotsSchema,
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if ((data.from && !data.to) || (!data.from && data.to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Both from and to dates must be provided together.",
+      });
+    }
+
+    if (data.from && data.to && data.from > data.to) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "From date must be before or equal to to date.",
+        path: ["from"],
+      });
+    }
+  });
+
+const analyticsExportQuerySchema = z
+  .object({
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+    timezone: timezoneSchema.default("UTC"),
+    shortCode: shortCodeSchema.optional(),
+    excludeBots: excludeBotsSchema,
+    format: z.enum(["csv", "json"]).default("csv"),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if ((data.from && !data.to) || (!data.from && data.to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Both from and to dates must be provided together.",
+      });
+    }
+
+    if (data.from && data.to && data.from > data.to) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "From date must be before or equal to to date.",
+        path: ["from"],
+      });
+    }
+  });
+
+function escapeCsvCell(value: string): string {
+  const neutralized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+export async function getAnalyticsOverview(shortCode: string, query: unknown) {
+  const validatedShortCode = shortCodeSchema.parse(shortCode);
+  const { excludeBots } = perUrlOverviewQuerySchema.parse(query);
+
+  return getClickOverview(validatedShortCode, excludeBots);
+}
+
+export async function getDailyClickAnalytics(
+  shortCode: string,
+  query: unknown,
+) {
+  const validatedShortCode = shortCodeSchema.parse(shortCode);
+  const filters = dailyClicksQuerySchema.parse(query);
+
+  return getDailyClicks(validatedShortCode, filters);
+}
+
+export async function getReferrerAnalytics(shortCode: string, query: unknown) {
+  const validatedShortCode = shortCodeSchema.parse(shortCode);
+  const filters = referrerStatsQuerySchema.parse(query);
+
+  return getReferrerStats(validatedShortCode, filters);
+}
+
+export async function getUrlDeviceAnalytics(shortCode: string, query: unknown) {
+  const validatedShortCode = shortCodeSchema.parse(shortCode);
+  const filters = perUrlDateRangeQuerySchema.parse(query);
+
+  return getDeviceBreakdown({
+    shortCode: validatedShortCode,
+    from: filters.from,
+    to: filters.to,
+    excludeBots: filters.excludeBots,
+  });
+}
+
+export async function getUrlCountryAnalytics(
+  shortCode: string,
+  query: unknown,
+) {
+  const validatedShortCode = shortCodeSchema.parse(shortCode);
+  const filters = perUrlPaginatedQuerySchema.parse(query);
+
+  return getCountryStats({
+    shortCode: validatedShortCode,
+    from: filters.from,
+    to: filters.to,
+    page: filters.page,
+    limit: filters.limit,
+    excludeBots: filters.excludeBots,
+  });
+}
+
+export async function getUrlRecentClickAnalytics(
+  shortCode: string,
+  query: unknown,
+) {
+  const validatedShortCode = shortCodeSchema.parse(shortCode);
+  const filters = perUrlPaginatedQuerySchema.parse(query);
+
+  return getRecentClicks({
+    shortCode: validatedShortCode,
+    from: filters.from,
+    to: filters.to,
+    page: filters.page,
+    limit: filters.limit,
+    excludeBots: filters.excludeBots,
+  });
+}
+
+export async function getUserDashboardAnalytics(
+  userId: string,
+  query: unknown,
+) {
+  const validatedQuery = dashboardOverviewQuerySchema.parse(query);
+  const dateRange = resolveDateRange(validatedQuery);
+
+  const overview = await getUserDashboardOverview({
+    userId,
+    fromUtc: dateRange.fromUtc,
+    toUtcExclusive: dateRange.toUtcExclusive,
+    excludeBots: validatedQuery.excludeBots,
+  });
+
+  return {
+    data: overview,
+    meta: {
+      dateRange: {
+        from: dateRange.from,
+        to: dateRange.to,
+        timezone: dateRange.timezone,
+      },
+    },
   };
+}
+
+export async function getUserTrafficAnalytics(userId: string, query: unknown) {
+  const validatedQuery = dashboardOverviewQuerySchema.parse(query);
+  const dateRange = resolveDateRange(validatedQuery);
+  const days = resolveDailyBuckets(dateRange);
+
+  const traffic = await getUserTraffic({
+    userId,
+    days,
+    excludeBots: validatedQuery.excludeBots,
+  });
+
+  return {
+    data: traffic,
+    meta: {
+      dateRange: {
+        from: dateRange.from,
+        to: dateRange.to,
+        timezone: dateRange.timezone,
+      },
+    },
+  };
+}
+
+export async function getUserTopUrlsAnalytics(userId: string, query: unknown) {
+  const validatedQuery = userRangePaginationQuerySchema.parse(query);
 
   const dateRange = resolveDateRange({
     from: validatedQuery.from,
@@ -243,6 +373,7 @@ export async function getUserTopUrlsAnalytics(userId: string, query: unknown) {
     toUtcExclusive: dateRange.toUtcExclusive,
     page: validatedQuery.page,
     limit: validatedQuery.limit,
+    excludeBots: validatedQuery.excludeBots,
   });
 
   return {
@@ -252,6 +383,147 @@ export async function getUserTopUrlsAnalytics(userId: string, query: unknown) {
       to: dateRange.to,
       timezone: dateRange.timezone,
     },
+  };
+}
+
+export async function getUserDeviceAnalytics(userId: string, query: unknown) {
+  const validatedQuery = dashboardOverviewQuerySchema.parse(query);
+  const dateRange = resolveDateRange(validatedQuery);
+
+  const breakdown = await getDeviceBreakdown({
+    userId,
+    fromUtc: dateRange.fromUtc,
+    toUtcExclusive: dateRange.toUtcExclusive,
+    excludeBots: validatedQuery.excludeBots,
+  });
+
+  return {
+    data: breakdown,
+    meta: {
+      dateRange: {
+        from: dateRange.from,
+        to: dateRange.to,
+        timezone: dateRange.timezone,
+      },
+    },
+  };
+}
+
+export async function getUserCountryAnalytics(userId: string, query: unknown) {
+  const validatedQuery = userRangePaginationQuerySchema.parse(query);
+  const dateRange = resolveDateRange({
+    from: validatedQuery.from,
+    to: validatedQuery.to,
+    timezone: validatedQuery.timezone,
+  });
+
+  const result = await getCountryStats({
+    userId,
+    fromUtc: dateRange.fromUtc,
+    toUtcExclusive: dateRange.toUtcExclusive,
+    page: validatedQuery.page,
+    limit: validatedQuery.limit,
+    excludeBots: validatedQuery.excludeBots,
+  });
+
+  return {
+    ...result,
+    dateRange: {
+      from: dateRange.from,
+      to: dateRange.to,
+      timezone: dateRange.timezone,
+    },
+  };
+}
+
+export async function getUserRecentClicksAnalytics(
+  userId: string,
+  query: unknown,
+) {
+  const validatedQuery = userRecentClicksQuerySchema.parse(query);
+  const dateRange = resolveDateRange({
+    from: validatedQuery.from,
+    to: validatedQuery.to,
+    timezone: validatedQuery.timezone,
+  });
+
+  const result = await getRecentClicks({
+    userId,
+    shortCode: validatedQuery.shortCode,
+    fromUtc: dateRange.fromUtc,
+    toUtcExclusive: dateRange.toUtcExclusive,
+    page: validatedQuery.page,
+    limit: validatedQuery.limit,
+    excludeBots: validatedQuery.excludeBots,
+  });
+
+  return {
+    ...result,
+    dateRange: {
+      from: dateRange.from,
+      to: dateRange.to,
+      timezone: dateRange.timezone,
+    },
+  };
+}
+
+export async function exportUserAnalytics(userId: string, query: unknown) {
+  const validatedQuery = analyticsExportQuerySchema.parse(query);
+  const dateRange = resolveDateRange({
+    from: validatedQuery.from,
+    to: validatedQuery.to,
+    timezone: validatedQuery.timezone,
+  });
+
+  const clicks = await getClickEventsForExport({
+    userId,
+    shortCode: validatedQuery.shortCode,
+    fromUtc: dateRange.fromUtc,
+    toUtcExclusive: dateRange.toUtcExclusive,
+    excludeBots: validatedQuery.excludeBots,
+  });
+
+  if (validatedQuery.format === "json") {
+    return {
+      format: "json" as const,
+      data: clicks,
+      dateRange: {
+        from: dateRange.from,
+        to: dateRange.to,
+        timezone: dateRange.timezone,
+      },
+    };
+  }
+
+  const header = [
+    "clickedAt",
+    "shortCode",
+    "referrer",
+    "deviceType",
+    "browser",
+    "os",
+    "countryCode",
+    "region",
+    "isBot",
+  ].join(",");
+
+  const rows = clicks.map((click) =>
+    [
+      escapeCsvCell(click.clickedAt),
+      escapeCsvCell(click.shortCode),
+      escapeCsvCell(click.referrer ?? "Direct / None"),
+      escapeCsvCell(click.deviceType),
+      escapeCsvCell(click.browser),
+      escapeCsvCell(click.os),
+      escapeCsvCell(click.countryCode ?? "Unknown"),
+      escapeCsvCell(click.region ?? ""),
+      escapeCsvCell(click.isBot ? "true" : "false"),
+    ].join(","),
+  );
+
+  return {
+    format: "csv" as const,
+    csv: [header, ...rows].join("\n"),
   };
 }
 

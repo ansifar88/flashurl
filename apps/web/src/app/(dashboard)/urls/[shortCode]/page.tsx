@@ -5,8 +5,12 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bot,
+  Clock,
   ExternalLink,
   Globe,
+  Laptop,
+  MonitorSmartphone,
   MousePointerClick,
   Pencil,
   QrCode,
@@ -22,17 +26,24 @@ import { ApiError } from "@/lib/api/client";
 import { getUserUrls } from "@/services/url.service";
 import {
   getUrlAnalyticsOverview,
+  getUrlCountryAnalytics,
   getUrlDailyClicks,
+  getUrlDeviceAnalytics,
+  getUrlRecentClicks,
   getUrlReferrers,
 } from "@/services/analytics.service";
 import type { UrlInventoryItem, UrlPagination } from "@/types/url";
 import type {
+  CountryStat,
   DailyClickStat,
+  DeviceBreakdown,
+  RecentClickItem,
   ReferrerStat,
   UrlAnalyticsOverview,
 } from "@/types/analytics";
 import {
   buildShortUrl,
+  formatCountryLabel,
   formatDateTime,
   formatNumber,
   isValidShortCode,
@@ -47,6 +58,7 @@ import { EditUrlModal } from "@/components/urls/EditUrlModal";
 import { DeleteUrlModal } from "@/components/urls/DeleteUrlModal";
 import { RestoreUrlModal } from "@/components/urls/RestoreUrlModal";
 import { QrCodeModal } from "@/components/urls/QrCodeModal";
+import { BreakdownCard } from "@/components/analytics/BreakdownCard";
 
 const TrafficChart = dynamic(
   () =>
@@ -70,8 +82,16 @@ export default function UrlDetailPage({
   const isValidCode = isValidShortCode(shortCode);
 
   const [urlItem, setUrlItem] = useState<UrlInventoryItem | null>(null);
+  const [excludeBots, setExcludeBots] = useState(false);
   const [overview, setOverview] = useState<UrlAnalyticsOverview | null>(null);
   const [daily, setDaily] = useState<DailyClickStat[]>([]);
+  const [devices, setDevices] = useState<DeviceBreakdown | null>(null);
+  const [countries, setCountries] = useState<CountryStat[]>([]);
+  const [recentClicks, setRecentClicks] = useState<RecentClickItem[]>([]);
+  const [clicksPagination, setClicksPagination] =
+    useState<UrlPagination | null>(null);
+  const [clicksPage, setClicksPage] = useState(1);
+
   const [referrers, setReferrers] = useState<ReferrerStat[]>([]);
   const [refPagination, setRefPagination] = useState<UrlPagination | null>(null);
 
@@ -83,6 +103,7 @@ export default function UrlDetailPage({
 
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingRefs, setIsLoadingRefs] = useState(true);
+  const [isLoadingClicks, setIsLoadingClicks] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [dailyError, setDailyError] = useState<string | null>(null);
@@ -117,7 +138,6 @@ export default function UrlDetailPage({
       setDailyError(null);
 
       try {
-        // Fetch from inventory so expired and deleted URLs also resolve cleanly.
         const inventoryRes = await getUserUrls(
           { search: shortCode, status: "all", limit: 25 },
           controller.signal,
@@ -136,14 +156,29 @@ export default function UrlDetailPage({
 
         setUrlItem(match);
 
-        const [overviewResult, dailyResult] = await Promise.allSettled([
-          getUrlAnalyticsOverview(shortCode, controller.signal),
-          getUrlDailyClicks(
-            shortCode,
-            { page: 1, limit: 30, order: "asc" },
-            controller.signal,
-          ),
-        ]);
+        const [overviewResult, dailyResult, deviceResult, countryResult] =
+          await Promise.allSettled([
+            getUrlAnalyticsOverview(
+              shortCode,
+              controller.signal,
+              excludeBots,
+            ),
+            getUrlDailyClicks(
+              shortCode,
+              { page: 1, limit: 30, order: "asc", excludeBots },
+              controller.signal,
+            ),
+            getUrlDeviceAnalytics(
+              shortCode,
+              { excludeBots },
+              controller.signal,
+            ),
+            getUrlCountryAnalytics(
+              shortCode,
+              { page: 1, limit: 10, excludeBots },
+              controller.signal,
+            ),
+          ]);
         if (controller.signal.aborted) return;
 
         if (overviewResult.status === "fulfilled") {
@@ -169,6 +204,18 @@ export default function UrlDetailPage({
             );
           }
         }
+
+        if (deviceResult.status === "fulfilled") {
+          setDevices(deviceResult.value.data);
+        } else {
+          setDevices(null);
+        }
+
+        if (countryResult.status === "fulfilled") {
+          setCountries(countryResult.value.data);
+        } else {
+          setCountries([]);
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (!controller.signal.aborted) {
@@ -187,7 +234,7 @@ export default function UrlDetailPage({
 
     void loadDetails();
     return () => controller.abort();
-  }, [shortCode, isValidCode, mutationVersion, reloadKey]);
+  }, [shortCode, isValidCode, excludeBots, mutationVersion, reloadKey]);
 
   useEffect(() => {
     if (!isValidCode || !urlItem) return;
@@ -205,6 +252,7 @@ export default function UrlDetailPage({
             search: debouncedRefSearch || undefined,
             sortBy: refSortBy,
             order: refOrder,
+            excludeBots,
           },
           controller.signal,
         );
@@ -212,7 +260,7 @@ export default function UrlDetailPage({
         setReferrers(res.data);
         setRefPagination(res.meta.pagination);
       } catch {
-        // Handled cleanly if analytics error already shown
+        // Handled cleanly
       } finally {
         if (!controller.signal.aborted) {
           setIsLoadingRefs(false);
@@ -230,6 +278,47 @@ export default function UrlDetailPage({
     debouncedRefSearch,
     refSortBy,
     refOrder,
+    excludeBots,
+    reloadKey,
+  ]);
+
+  useEffect(() => {
+    if (!isValidCode || !urlItem) return;
+
+    const controller = new AbortController();
+
+    async function loadRecentClicks() {
+      setIsLoadingClicks(true);
+      try {
+        const res = await getUrlRecentClicks(
+          shortCode,
+          {
+            page: clicksPage,
+            limit: 10,
+            excludeBots,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setRecentClicks(res.data);
+        setClicksPagination(res.meta.pagination);
+      } catch {
+        // Handled cleanly
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingClicks(false);
+        }
+      }
+    }
+
+    void loadRecentClicks();
+    return () => controller.abort();
+  }, [
+    shortCode,
+    isValidCode,
+    urlItem,
+    clicksPage,
+    excludeBots,
     reloadKey,
   ]);
 
@@ -247,6 +336,19 @@ export default function UrlDetailPage({
         </div>
 
         <div className="page-header-actions">
+          <label className="bot-filter-toggle">
+            <input
+              type="checkbox"
+              checked={excludeBots}
+              onChange={(e) => {
+                setExcludeBots(e.target.checked);
+                setRefPage(1);
+                setClicksPage(1);
+              }}
+            />
+            <span>Exclude bots</span>
+          </label>
+
           <button
             type="button"
             className="btn-secondary btn-sm"
@@ -385,6 +487,11 @@ export default function UrlDetailPage({
                 <span className="eyebrow">TOTAL CLICKS</span>
                 <span>
                   {overview ? formatNumber(overview.totalClicks) : "—"}
+                  {!excludeBots &&
+                  overview?.botClicks &&
+                  overview.botClicks > 0
+                    ? ` (${formatNumber(overview.botClicks)} bot)`
+                    : ""}
                 </span>
               </div>
               <div className="detail-meta-item">
@@ -434,6 +541,36 @@ export default function UrlDetailPage({
                 <TrafficChart data={daily} height={230} />
               )}
             </div>
+          </section>
+
+          <section className="analytics-breakdown-grid">
+            <BreakdownCard
+              eyebrow="HARDWARE"
+              title="Devices"
+              icon={<MonitorSmartphone size={18} />}
+              items={(devices?.devices ?? []).map((d) => ({
+                label: d.name,
+                clicks: d.clicks,
+              }))}
+            />
+            <BreakdownCard
+              eyebrow="CLIENT"
+              title="Browsers"
+              icon={<Laptop size={18} />}
+              items={(devices?.browsers ?? []).map((b) => ({
+                label: b.name,
+                clicks: b.clicks,
+              }))}
+            />
+            <BreakdownCard
+              eyebrow="GEOGRAPHY"
+              title="Countries"
+              icon={<Globe size={18} />}
+              items={countries.map((c) => ({
+                label: formatCountryLabel(c.countryCode),
+                clicks: c.clicks,
+              }))}
+            />
           </section>
 
           <section className="content-card">
@@ -537,6 +674,105 @@ export default function UrlDetailPage({
                 )}
               </>
             )}
+          </section>
+
+          <section className="content-card">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">ACTIVITY LOG</p>
+                <h2>Recent clicks</h2>
+              </div>
+              <span className="period-label">
+                {clicksPagination
+                  ? `${formatNumber(clicksPagination.total)} events`
+                  : "Latest"}
+              </span>
+            </div>
+
+            <div style={{ marginTop: 14 }}>
+              {isLoadingClicks ? (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <Skeleton style={{ height: 42, width: "100%" }} />
+                  <Skeleton style={{ height: 42, width: "100%" }} />
+                </div>
+              ) : recentClicks.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Clock size={20} />}
+                  title="No click events recorded"
+                  description="Recent hits on this shortened link will appear here."
+                />
+              ) : (
+                <>
+                  <div
+                    className="url-table-wrapper"
+                    style={{ display: "block" }}
+                  >
+                    <table className="url-table">
+                      <thead>
+                        <tr>
+                          <th>Time</th>
+                          <th>Device &amp; Client</th>
+                          <th>Country</th>
+                          <th>Referrer</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recentClicks.map((click) => (
+                          <tr key={click.id}>
+                            <td style={{ whiteSpace: "nowrap" }}>
+                              {formatDateTime(click.clickedAt)}
+                            </td>
+                            <td>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <span>
+                                  {click.deviceType} · {click.browser} (
+                                  {click.os})
+                                </span>
+                                {click.isBot && (
+                                  <span className="bot-badge">
+                                    <Bot size={11} />
+                                    Bot
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              {formatCountryLabel(
+                                click.countryCode,
+                                click.region,
+                              )}
+                            </td>
+                            <td style={{ wordBreak: "break-all" }}>
+                              {click.referrer || "Direct / None"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {clicksPagination && (
+                    <Pagination
+                      page={clicksPage}
+                      totalPages={clicksPagination.totalPages}
+                      totalItems={clicksPagination.total}
+                      visibleCount={recentClicks.length}
+                      itemLabel="click events"
+                      isLoading={isLoadingClicks}
+                      onPageChange={setClicksPage}
+                    />
+                  )}
+                </>
+              )}
+            </div>
           </section>
 
           <EditUrlModal
