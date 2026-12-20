@@ -1,5 +1,5 @@
 
-import { UrlEventType } from "@flashurl/contracts";
+import { isValidShortCode, UrlEventType } from "@flashurl/contracts";
 import { redis } from "../../redis/connection";
 
 export class InvalidUrlEventError extends Error {
@@ -61,15 +61,15 @@ function isValidUrlEvent(value: unknown): value is UrlEventEnvelope {
     !value.aggregateId.trim() ||
     typeof payload.id !== "string" ||
     !payload.id.trim() ||
-    typeof payload.shortCode !== "string" ||
-    !/^[0-9A-Za-z]{10}$/.test(payload.shortCode)
+    !isValidShortCode(payload.shortCode)
   ) {
     return false;
   }
 
   if (
     value.eventType === UrlEventType.CREATED ||
-    value.eventType === UrlEventType.UPDATED
+    value.eventType === UrlEventType.UPDATED ||
+    value.eventType === UrlEventType.RESTORED
   ) {
     if (
       typeof payload.originalUrl !== "string" ||
@@ -116,6 +116,7 @@ export async function handleUrlEvent(message: string): Promise<void> {
     }
 
     case UrlEventType.UPDATED:
+    case UrlEventType.RESTORED:
     case UrlEventType.DELETED: {
       const cacheKey = `${CACHE_PREFIX}${payload.shortCode}`;
 

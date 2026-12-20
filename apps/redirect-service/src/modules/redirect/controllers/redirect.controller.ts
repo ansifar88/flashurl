@@ -3,7 +3,11 @@ import type { Request, Response } from "express";
 
 import { AppError, ErrorCode } from "@flashurl/errors";
 
-import { UrlEventType, type UrlClickedEvent } from "@flashurl/contracts";
+import {
+  isValidShortCode,
+  UrlEventType,
+  type UrlClickedEvent,
+} from "@flashurl/contracts";
 
 import { resolveShortCode } from "../services/redirect.service";
 
@@ -15,7 +19,7 @@ export async function handleRedirect(
 ): Promise<void> {
   const shortCode = req.params.shortCode;
 
-  if (typeof shortCode !== "string" || !/^[0-9A-Za-z]{10}$/.test(shortCode)) {
+  if (!isValidShortCode(shortCode)) {
     throw new AppError(ErrorCode.INVALID_SHORT_CODE);
   }
 

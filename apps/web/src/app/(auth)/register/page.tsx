@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Link2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/auth-context";
 import { register } from "@/services/auth.service";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -17,26 +19,66 @@ export default function RegisterPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      router.replace("/dashboard");
+    }
+  }, [isLoading, isAuthenticated, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
+
+    setFormError(null);
 
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
 
     if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
-      toast.error("Please complete all fields.");
+      const msg = "Please complete all fields.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      toast.error("Please enter a valid email address.");
+    if (trimmedName.length > 100) {
+      const msg = "Name must not exceed 100 characters.";
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) ||
+      trimmedEmail.length > 254
+    ) {
+      const msg = "Please enter a valid email address.";
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (password.length < 8) {
+      const msg = "Password must contain at least 8 characters.";
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (password.length > 128) {
+      const msg = "Password must not exceed 128 characters.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
     if (password !== confirmPassword) {
-      toast.error("Passwords do not match.");
+      const msg = "Passwords do not match.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -50,17 +92,26 @@ export default function RegisterPage() {
       });
 
       toast.success("Account created successfully. Please sign in.");
-
       router.replace("/login");
     } catch (err) {
-      toast.error(
+      const message =
         err instanceof Error
           ? err.message
-          : "Unable to create your account. Please try again.",
-      );
+          : "Unable to create your account. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  if (isLoading || isAuthenticated) {
+    return (
+      <div className="auth-loading" role="status">
+        <Loader2 className="auth-loading-spinner" size={22} />
+        <p>Checking your session...</p>
+      </div>
+    );
   }
 
   return (
@@ -68,7 +119,7 @@ export default function RegisterPage() {
       <section className="auth-card">
         <Link href="/" className="auth-brand">
           <span className="auth-brand-icon">
-            <Link2 size={22} />
+            <Link2 size={20} />
           </span>
           <span>FlashURL</span>
         </Link>
@@ -83,6 +134,12 @@ export default function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form" noValidate>
+          {formError && (
+            <div className="form-alert-error" role="alert">
+              {formError}
+            </div>
+          )}
+
           <div className="auth-field">
             <label htmlFor="name">Full name</label>
             <input
@@ -92,7 +149,11 @@ export default function RegisterPage() {
               autoComplete="name"
               placeholder="Your name"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              maxLength={100}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (formError) setFormError(null);
+              }}
               disabled={isSubmitting}
               required
             />
@@ -107,7 +168,11 @@ export default function RegisterPage() {
               autoComplete="email"
               placeholder="you@example.com"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              maxLength={254}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (formError) setFormError(null);
+              }}
               disabled={isSubmitting}
               required
             />
@@ -122,9 +187,13 @@ export default function RegisterPage() {
                 type={showPassword ? "text" : "password"}
                 name="password"
                 autoComplete="new-password"
-                placeholder="Create a password"
+                placeholder="At least 8 characters"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                maxLength={128}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (formError) setFormError(null);
+                }}
                 disabled={isSubmitting}
                 required
               />
@@ -151,7 +220,11 @@ export default function RegisterPage() {
                 autoComplete="new-password"
                 placeholder="Confirm your password"
                 value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
+                maxLength={128}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                  if (formError) setFormError(null);
+                }}
                 disabled={isSubmitting}
                 required
               />

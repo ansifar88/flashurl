@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { ApiError } from "@/lib/api/client";
 import {
   getCurrentUser,
   login as loginService,
@@ -28,6 +29,12 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function isAuthFailure(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 401 || error.status === 403)
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -36,8 +43,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const response = await getCurrentUser();
       setUser(response.data);
-    } catch {
-      setUser(null);
+    } catch (error) {
+      // Preserve session on temporary network or 5xx errors; only clear on auth failures.
+      if (isAuthFailure(error)) {
+        setUser(null);
+      }
     }
   }, []);
 
@@ -68,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, []);
+
   useEffect(() => {
     const handleSessionExpired = () => {
       setUser(null);
@@ -82,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     };
   }, []);
+
   const login = async (payload: LoginPayload) => {
     await loginService(payload);
 

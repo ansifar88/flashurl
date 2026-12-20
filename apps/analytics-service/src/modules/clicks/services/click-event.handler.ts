@@ -1,4 +1,8 @@
-import { UrlEventType, type UrlClickedEvent } from "@flashurl/contracts";
+import {
+  isValidShortCode,
+  UrlEventType,
+  type UrlClickedEvent,
+} from "@flashurl/contracts";
 
 import { saveClickEvent } from "../repositories/click-event.repository";
 
@@ -29,10 +33,8 @@ function isValidClickEvent(value: unknown): value is UrlClickedEvent {
     value.eventVersion === 1 &&
     typeof value.occurredAt === "string" &&
     Number.isFinite(Date.parse(value.occurredAt)) &&
-    typeof value.aggregateId === "string" &&
-    /^[0-9A-Za-z]{10}$/.test(value.aggregateId) &&
-    typeof payload.shortCode === "string" &&
-    /^[0-9A-Za-z]{10}$/.test(payload.shortCode) &&
+    isValidShortCode(value.aggregateId) &&
+    isValidShortCode(payload.shortCode) &&
     value.aggregateId === payload.shortCode &&
     (payload.referrer === null || typeof payload.referrer === "string") &&
     (payload.userAgent === null || typeof payload.userAgent === "string") &&

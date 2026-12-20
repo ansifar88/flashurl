@@ -244,8 +244,8 @@ export async function getDailyClicks(
           COUNT(*) AS clicks
         FROM click_events
         WHERE ${whereClause}
-        GROUP BY DATE(clicked_at)
-        ORDER BY DATE(clicked_at) ${order}
+        GROUP BY DATE_FORMAT(clicked_at, '%Y-%m-%d')
+        ORDER BY date ${order}
         LIMIT :limit OFFSET :offset
       `,
       {

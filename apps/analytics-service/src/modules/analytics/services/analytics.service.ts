@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SHORT_CODE_REGEX } from "@flashurl/contracts";
 
 import {
   getClickOverview,
@@ -19,7 +20,7 @@ import {
 
 const shortCodeSchema = z
   .string()
-  .regex(/^[0-9A-Za-z]{10}$/, "Invalid short code.");
+  .regex(SHORT_CODE_REGEX, "Invalid short code.");
 
 const dateSchema = z
   .string()
@@ -116,7 +117,7 @@ const bulkUrlClickCountsQuerySchema = z
       ])
       .pipe(
         z
-          .array(z.string().regex(/^[0-9A-Za-z]{10}$/))
+          .array(z.string().regex(SHORT_CODE_REGEX))
           .min(1)
           .max(100),
       ),

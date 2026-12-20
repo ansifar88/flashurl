@@ -41,13 +41,30 @@ export const errorHandler: ErrorRequestHandler = (
     code = error.code;
     message = error.message;
   } else {
-    console.error({
-      message: "Unhandled analytics error",
-      requestId,
-      method: req.method,
-      path: req.originalUrl,
-      error: error instanceof Error ? error.stack : error,
-    });
+  if (error instanceof Error) {
+  const dbError = error as Error & {
+    original?: {
+      code?: string;
+      errno?: number;
+      sqlMessage?: string;
+      sql?: string;
+    };
+    parent?: {
+      code?: string;
+      errno?: number;
+      sqlMessage?: string;
+    };
+  };
+
+  console.error("Analytics database error:", {
+    name: dbError.name,
+    message: dbError.message,
+    code: dbError.original?.code,
+    errno: dbError.original?.errno,
+    sqlMessage: dbError.original?.sqlMessage,
+    sql: dbError.original?.sql,
+  });
+}
   }
 
   res.locals.errorCode = code;

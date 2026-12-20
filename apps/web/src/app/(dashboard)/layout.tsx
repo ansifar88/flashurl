@@ -1,6 +1,6 @@
-
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import AuthGuard from "@/components/auth/auth-guard";
+import { DashboardProvider } from "@/contexts/dashboard-context";
 
 export default function DashboardLayout({
   children,
@@ -9,7 +9,9 @@ export default function DashboardLayout({
 }>) {
   return (
     <AuthGuard>
-      <DashboardShell>{children}</DashboardShell>
+      <DashboardProvider>
+        <DashboardShell>{children}</DashboardShell>
+      </DashboardProvider>
     </AuthGuard>
   );
 }

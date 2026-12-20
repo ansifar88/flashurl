@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 
 export default function AuthGuard({ children }: { children: ReactNode }) {
@@ -19,7 +20,7 @@ export default function AuthGuard({ children }: { children: ReactNode }) {
   if (isLoading || !isAuthenticated) {
     return (
       <div className="auth-loading" role="status">
-        <span className="auth-loading-spinner" />
+        <Loader2 className="auth-loading-spinner" size={24} />
         <p>Verifying your session...</p>
       </div>
     );

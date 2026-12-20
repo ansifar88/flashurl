@@ -1,13 +1,16 @@
 import {
+  isValidShortCode,
   UrlEventType,
   type UrlCreatedEvent,
   type UrlUpdatedEvent,
   type UrlDeletedEvent,
+  type UrlRestoredEvent,
 } from "@flashurl/contracts";
 
 import {
   upsertUrlDimension,
   deactivateUrlDimension,
+  restoreUrlDimension,
 } from "../repositories/url-dimension.repository";
 
 export class InvalidUrlEventError extends Error {
@@ -31,8 +34,7 @@ function isValidCommonPayload(payload: Record<string, unknown>): boolean {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       payload.id,
     ) &&
-    typeof payload.shortCode === "string" &&
-    /^[0-9A-Za-z]{10}$/.test(payload.shortCode)
+    isValidShortCode(payload.shortCode)
   );
 }
 
@@ -117,6 +119,19 @@ export async function handleUrlEvent(message: string): Promise<void> {
       await upsertUrlDimension(
         parsed as unknown as UrlCreatedEvent | UrlUpdatedEvent,
       );
+      return;
+    }
+
+    case UrlEventType.RESTORED: {
+      if (!isValidUpsertEvent(parsed)) {
+        throw new InvalidUrlEventError("Invalid URL restoration payload.");
+      }
+
+      if (parsed.aggregateId !== parsed.payload.id) {
+        throw new InvalidUrlEventError("URL restoration aggregate ID mismatch.");
+      }
+
+      await restoreUrlDimension(parsed as unknown as UrlRestoredEvent);
       return;
     }
 
