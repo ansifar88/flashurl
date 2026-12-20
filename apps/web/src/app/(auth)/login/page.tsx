@@ -3,9 +3,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Link2, Loader2 } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Link2, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { toast } from "sonner";
+
+function getSafeReturnTo(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  const params = new URLSearchParams(window.location.search);
+  const returnTo = params.get("returnTo");
+
+  return returnTo?.startsWith("/") && !returnTo.startsWith("//")
+    ? returnTo
+    : "/dashboard";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,25 +23,33 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.replace("/dashboard");
+      router.replace(getSafeReturnTo());
     }
   }, [isLoading, isAuthenticated, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
+
+    setFormError(null);
 
     if (!email.trim() || !password) {
-      toast.error("Please enter your email and password.");
+      const msg = "Please enter your email and password.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      toast.error("Please enter a valid email address.");
+      const msg = "Please enter a valid email address.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -43,22 +61,14 @@ export default function LoginPage() {
         password,
       });
 
-      const params = new URLSearchParams(window.location.search);
-      const returnTo = params.get("returnTo");
-
-      // Only allow internal application paths.
-      const destination =
-        returnTo?.startsWith("/") && !returnTo.startsWith("//")
-          ? returnTo
-          : "/dashboard";
-
-      router.replace(destination);
+      router.replace(getSafeReturnTo());
     } catch (err) {
-      toast.error(
+      const message =
         err instanceof Error
           ? err.message
-          : "Unable to sign in. Please try again.",
-      );
+          : "Unable to sign in. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -78,7 +88,7 @@ export default function LoginPage() {
       <section className="auth-card">
         <Link href="/" className="auth-brand">
           <span className="auth-brand-icon">
-            <Link2 size={22} />
+            <Link2 size={20} />
           </span>
           <span>FlashURL</span>
         </Link>
@@ -90,6 +100,12 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form" noValidate>
+          {formError && (
+            <div className="form-alert-error" role="alert">
+              {formError}
+            </div>
+          )}
+
           <div className="auth-field">
             <label htmlFor="email">Email address</label>
             <input
@@ -99,7 +115,10 @@ export default function LoginPage() {
               autoComplete="email"
               placeholder="you@example.com"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (formError) setFormError(null);
+              }}
               required
               disabled={isSubmitting}
             />
@@ -107,17 +126,30 @@ export default function LoginPage() {
 
           <div className="auth-field">
             <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              disabled={isSubmitting}
-            />
+            <div className="auth-password-wrapper">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                name="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (formError) setFormError(null);
+                }}
+                required
+                disabled={isSubmitting}
+              />
+              <button
+                type="button"
+                className="auth-password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
 
           <button type="submit" className="auth-submit" disabled={isSubmitting}>
@@ -136,7 +168,8 @@ export default function LoginPage() {
         </form>
 
         <p className="auth-footer">
-          Don't have an account? <Link href="/register">Create an account</Link>
+          Don&apos;t have an account?{" "}
+          <Link href="/register">Create an account</Link>
         </p>
       </section>
     </main>

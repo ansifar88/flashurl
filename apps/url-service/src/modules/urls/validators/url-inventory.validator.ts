@@ -12,3 +12,15 @@ export const urlInventoryQuerySchema = z
     order: z.enum(["asc", "desc"]).default("desc"),
   })
   .strict();
+
+export const urlExportQuerySchema = z
+  .object({
+    status: z.enum(["all", "active", "expired", "deleted"]).default("all"),
+    search: z.string().trim().max(2048).optional(),
+    sortBy: z
+      .enum(["createdAt", "expiresAt", "shortCode"])
+      .default("createdAt"),
+    order: z.enum(["asc", "desc"]).default("desc"),
+    format: z.enum(["csv", "json"]).default("csv"),
+  })
+  .strict();

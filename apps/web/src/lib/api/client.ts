@@ -6,6 +6,14 @@ if (!API_BASE_URL) {
 
 const REFRESH_ENDPOINT = "/api/v1/users/auth/refresh";
 
+export function getApiBaseUrl(): string {
+  return API_BASE_URL!.replace(/\/+$/, "");
+}
+
+export function getGatewayShortUrl(shortCode: string): string {
+  return `${getApiBaseUrl()}/${shortCode}`;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -55,10 +63,29 @@ function notifySessionExpired() {
   }
 }
 
+async function performFetch(
+  input: string,
+  init: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+
+    throw new ApiError(
+      "Unable to reach the FlashURL server. Please check your connection and try again.",
+      0,
+      "NETWORK_ERROR",
+    );
+  }
+}
+
 async function refreshSession(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const response = await fetch(`${API_BASE_URL}${REFRESH_ENDPOINT}`, {
+      const response = await performFetch(`${API_BASE_URL}${REFRESH_ENDPOINT}`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -153,7 +180,8 @@ export async function apiRequest<T, M = null>(
     headers,
   };
 
-  const makeRequest = () => fetch(`${API_BASE_URL}${path}`, requestOptions);
+  const makeRequest = () =>
+    performFetch(`${API_BASE_URL}${path}`, requestOptions);
 
   let response = await makeRequest();
 
@@ -169,7 +197,43 @@ export async function apiRequest<T, M = null>(
         notifySessionExpired();
       }
     }
-  } 
+  }
 
   return parseResponse<T, M>(response);
+}
+
+export async function apiRawRequest(
+  path: string,
+  options: RequestInit = {},
+): Promise<Response> {
+  const headers = new Headers(options.headers);
+
+  const requestOptions: RequestInit = {
+    ...options,
+    credentials: "include",
+    headers,
+  };
+
+  const makeRequest = () =>
+    performFetch(`${API_BASE_URL}${path}`, requestOptions);
+
+  let response = await makeRequest();
+
+  if (response.status === 401 && !isAuthEndpoint(path)) {
+    const refreshed = await refreshSession();
+
+    if (refreshed) {
+      response = await makeRequest();
+
+      if (response.status === 401) {
+        notifySessionExpired();
+      }
+    }
+  }
+
+  if (!response.ok) {
+    await parseResponse<unknown, null>(response);
+  }
+
+  return response;
 }

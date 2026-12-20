@@ -3,6 +3,7 @@ import type { Request, Response, NextFunction } from "express";
 import {
   createSuccessResponse,
   createPaginatedResponse,
+  isValidShortCode,
 } from "@flashurl/contracts";
 
 import { AppError, ErrorCode } from "@flashurl/errors";
@@ -22,7 +23,7 @@ import {
 function getShortCode(req: Request): string {
   const shortCode = req.params.shortCode;
 
-  if (typeof shortCode !== "string" || !/^[0-9A-Za-z]{10}$/.test(shortCode)) {
+  if (!isValidShortCode(shortCode)) {
     throw new AppError(ErrorCode.INVALID_SHORT_CODE);
   }
 

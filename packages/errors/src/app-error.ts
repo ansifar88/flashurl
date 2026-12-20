@@ -8,10 +8,10 @@ export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: ErrorCode;
 
-  constructor(code: ErrorCode) {
+  constructor(code: ErrorCode, customMessage?: string) {
     const definition = ERROR_DEFINITIONS[code];
 
-    super(definition.message);
+    super(customMessage ?? definition.message);
 
     this.name = "AppError";
     this.code = code;

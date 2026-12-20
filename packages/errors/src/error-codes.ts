@@ -14,7 +14,11 @@ export const ErrorCode = {
   URL_NOT_FOUND: "URL_NOT_FOUND",
   URL_EXPIRED: "URL_EXPIRED",
   URL_INACTIVE: "URL_INACTIVE",
+  URL_ALREADY_ACTIVE: "URL_ALREADY_ACTIVE",
   INVALID_SHORT_CODE: "INVALID_SHORT_CODE",
+  ALIAS_ALREADY_EXISTS: "ALIAS_ALREADY_EXISTS",
+  ALIAS_RESERVED: "ALIAS_RESERVED",
+  UNSAFE_DESTINATION_URL: "UNSAFE_DESTINATION_URL",
 
   // Redirect Service
   URL_SERVICE_UNAVAILABLE: "URL_SERVICE_UNAVAILABLE",
@@ -65,8 +69,24 @@ export const ERROR_DEFINITIONS: Record<
     message: "Short URL is inactive",
     statusCode: 410,
   },
+  URL_ALREADY_ACTIVE: {
+    message: "Short URL is already active",
+    statusCode: 409,
+  },
   INVALID_SHORT_CODE: {
     message: "Invalid short code",
+    statusCode: 400,
+  },
+  ALIAS_ALREADY_EXISTS: {
+    message: "This custom alias is already in use",
+    statusCode: 409,
+  },
+  ALIAS_RESERVED: {
+    message: "This custom alias is reserved and cannot be used",
+    statusCode: 400,
+  },
+  UNSAFE_DESTINATION_URL: {
+    message: "Destination URL targets a restricted or private network address",
     statusCode: 400,
   },
   USER_NOT_FOUND: {

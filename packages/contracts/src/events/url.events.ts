@@ -36,6 +36,15 @@ export interface UrlDeletedPayload {
   shortCode: string;
 }
 
+export interface UrlRestoredPayload {
+  id: string;
+  shortCode: string;
+  originalUrl: string;
+  userId: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+}
+
 export interface UrlClickedPayload {
   shortCode: string;
   referrer: string | null;
@@ -52,6 +61,9 @@ export type UrlUpdatedEvent =
 export type UrlDeletedEvent =
   UrlLifecycleEventEnvelope<UrlDeletedPayload>;
 
+export type UrlRestoredEvent =
+  UrlLifecycleEventEnvelope<UrlRestoredPayload>;
+
 export type UrlClickedEvent =
   EventEnvelope<UrlClickedPayload>;
 
@@ -59,5 +71,6 @@ export const UrlEventType = {
   CREATED: "url.created",
   UPDATED: "url.updated",
   DELETED: "url.deleted",
+  RESTORED: "url.restored",
   CLICKED: "url.clicked",
 } as const;

@@ -8,13 +8,15 @@ import type {
   UrlCreatedEvent,
   UrlUpdatedEvent,
   UrlDeletedEvent,
+  UrlRestoredEvent,
 } from "@flashurl/contracts";
 
-type UrlUpsertEvent = UrlCreatedEvent | UrlUpdatedEvent;
+type UrlUpsertEvent = UrlCreatedEvent | UrlUpdatedEvent | UrlRestoredEvent;
+type LifecycleAction = "upsert" | "delete" | "restore";
 
 async function applyUrlLifecycleEvent(
   event: UrlUpsertEvent | UrlDeletedEvent,
-  isDelete: boolean,
+  action: LifecycleAction,
 ): Promise<void> {
   const eventDate = new Date(event.occurredAt);
 
@@ -65,12 +67,12 @@ async function applyUrlLifecycleEvent(
       return;
     }
 
-    // A deleted URL must never be resurrected by a delayed upsert.
-    if (state.isDeleted && !isDelete) {
+    // A deleted URL must never be resurrected by a delayed upsert; only an explicit restore resets isDeleted.
+    if (state.isDeleted && action === "upsert") {
       return;
     }
 
-    if (isDelete) {
+    if (action === "delete") {
       const deleteEvent = event as UrlDeletedEvent;
 
       await UrlDimension.update(
@@ -109,11 +111,14 @@ async function applyUrlLifecycleEvent(
     }
 
     // Update the lifecycle state in the same transaction.
+    const nextIsDeleted =
+      action === "delete" ? true : action === "restore" ? false : state.isDeleted;
+
     await state.update(
       {
         lastAggregateVersion: event.aggregateVersion,
         lastEventId: event.eventId,
-        isDeleted: isDelete || state.isDeleted,
+        isDeleted: nextIsDeleted,
         updatedAt: eventDate,
       },
       { transaction },
@@ -124,11 +129,17 @@ async function applyUrlLifecycleEvent(
 export async function upsertUrlDimension(
   event: UrlUpsertEvent,
 ): Promise<void> {
-  await applyUrlLifecycleEvent(event, false);
+  await applyUrlLifecycleEvent(event, "upsert");
 }
 
 export async function deactivateUrlDimension(
   event: UrlDeletedEvent,
 ): Promise<void> {
-  await applyUrlLifecycleEvent(event, true);
+  await applyUrlLifecycleEvent(event, "delete");
+}
+
+export async function restoreUrlDimension(
+  event: UrlRestoredEvent,
+): Promise<void> {
+  await applyUrlLifecycleEvent(event, "restore");
 }

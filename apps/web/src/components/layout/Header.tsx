@@ -1,18 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Bell,
   ChevronDown,
   LogOut,
   Menu,
+  Plus,
   Search,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/contexts/auth-context";
+import { useDashboard } from "@/contexts/dashboard-context";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -21,9 +22,53 @@ interface HeaderProps {
 export function Header({ onMenuClick }: HeaderProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   const { user, logout } = useAuth();
+  const { openCreateModal } = useDashboard();
   const router = useRouter();
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+      }
+    }
+
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target as Node)
+      ) {
+        setProfileOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      router.push(`/urls?search=${encodeURIComponent(trimmed)}`);
+    } else {
+      router.push("/urls");
+    }
+  }
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -54,44 +99,54 @@ export function Header({ onMenuClick }: HeaderProps) {
   return (
     <header className="app-header">
       <button
+        type="button"
         className="mobile-menu-button"
         onClick={onMenuClick}
         aria-label="Open navigation"
       >
-        <Menu size={23} />
+        <Menu size={20} />
       </button>
 
-      <div className="header-search">
-        <Search size={19} />
+      <form onSubmit={handleSearchSubmit} className="header-search" role="search">
+        <Search size={17} aria-hidden="true" />
         <input
+          ref={searchInputRef}
           type="search"
-          placeholder="Search URLs, analytics..."
-          aria-label="Search"
+          placeholder="Search URLs by short code or destination..."
+          aria-label="Search URLs"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
         />
-        <kbd>⌘ K</kbd>
-      </div>
+        <kbd aria-hidden="true">⌘ K</kbd>
+      </form>
 
       <div className="header-actions">
-        <button className="notification-button" aria-label="Notifications">
-          <Bell size={20} />
-          <span className="notification-dot" />
+        <button
+          type="button"
+          className="btn-primary btn-sm header-create-btn"
+          onClick={openCreateModal}
+          aria-label="Shorten URL"
+        >
+          <Plus size={15} />
+          <span className="header-create-label">Shorten URL</span>
         </button>
 
-        <div className="profile-menu-wrapper">
+        <div className="profile-menu-wrapper" ref={profileMenuRef}>
           <button
+            type="button"
             className="profile-button"
             onClick={() => setProfileOpen((open) => !open)}
             aria-expanded={profileOpen}
             aria-haspopup="menu"
           >
             <div className="profile-details">
-              <span className="profile-role">WORKSPACE</span>
+              <span className="profile-role">ACCOUNT</span>
               <span className="profile-name">{user?.name || "My Account"}</span>
             </div>
 
             <div className="profile-avatar">{initials}</div>
 
-            <ChevronDown size={16} className="profile-chevron" />
+            <ChevronDown size={15} className="profile-chevron" />
           </button>
 
           {profileOpen && (
@@ -104,6 +159,7 @@ export function Header({ onMenuClick }: HeaderProps) {
               <div className="profile-dropdown-divider" />
 
               <button
+                type="button"
                 className="profile-dropdown-item"
                 role="menuitem"
                 onClick={() => {
@@ -111,17 +167,18 @@ export function Header({ onMenuClick }: HeaderProps) {
                   router.push("/settings");
                 }}
               >
-                <UserRound size={17} />
-                Account settings
+                <UserRound size={16} />
+                Account &amp; profile
               </button>
 
               <button
+                type="button"
                 className="profile-dropdown-item profile-logout"
                 role="menuitem"
                 onClick={handleLogout}
                 disabled={isLoggingOut}
               >
-                <LogOut size={17} />
+                <LogOut size={16} />
                 {isLoggingOut ? "Signing out..." : "Log out"}
               </button>
             </div>

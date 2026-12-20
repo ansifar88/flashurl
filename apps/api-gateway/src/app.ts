@@ -4,6 +4,7 @@ import cors from "cors";
 
 import { createProxyMiddleware } from "http-proxy-middleware";
 import { AppError, ErrorCode } from "@flashurl/errors";
+import { isReservedShortCode, isValidShortCode } from "@flashurl/contracts";
 
 import { env } from "./config/env";
 import { proxyRouter } from "./routes/proxy.routes";
@@ -93,6 +94,16 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 
 // Protected URL operations
+app.get("/api/v1/urls/availability", authenticate);
+
+app.post("/api/v1/urls/bulk-delete", authenticate);
+
+app.get("/api/v1/urls/export", authenticate);
+
+app.get("/api/v1/urls/:shortCode/qr", authenticate);
+
+app.post("/api/v1/urls/:shortCode/restore", authenticate);
+
 app.patch("/api/v1/urls/:shortCode", authenticate);
 
 app.delete("/api/v1/urls/:shortCode", authenticate);
@@ -113,7 +124,14 @@ app.use(
     changeOrigin: true,
     proxyTimeout: 15_000,
     timeout: 15_000,
-    pathFilter: (path) => /^\/[0-9A-Za-z]{10}\/?$/.test(path),
+    pathFilter: (path) => {
+      const trimmed = path.replace(/^\/+|\/+$/g, "");
+      return (
+        !trimmed.includes("/") &&
+        isValidShortCode(trimmed) &&
+        !isReservedShortCode(trimmed)
+      );
+    },
     on: {
       error: (error, req, res, target) => {
         handleProxyError(

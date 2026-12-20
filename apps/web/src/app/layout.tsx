@@ -12,18 +12,18 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "FlashURL — Smart URL Management",
+    default: "FlashURL — Fast, Reliable URL Management",
     template: "%s | FlashURL",
   },
   description:
-    "Shorten links, track clicks, and understand your audience with FlashURL.",
+    "Shorten links, manage expiration rules, and track click & referrer analytics with FlashURL.",
   applicationName: "FlashURL",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#edf4fc",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -32,14 +32,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={inter.variable}>
       <body className={inter.className}>
-        <div className="app-background" aria-hidden="true">
-          <div className="ambient-orb ambient-orb-blue" />
-          <div className="ambient-orb ambient-orb-purple" />
-          <div className="ambient-orb ambient-orb-pink" />
-        </div>
-
         <AuthProvider>
           {children}
           <Toaster
