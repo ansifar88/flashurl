@@ -2,6 +2,7 @@ import { Kafka, logLevel, type Producer } from "kafkajs";
 import { type UrlClickedEvent } from "@flashurl/contracts";
 
 import { env } from "../../../config/env";
+import { metrics } from "../../../metrics";
 
 const CLICK_TOPIC = "url.clicked";
 const MAX_IN_FLIGHT_PUBLISHES = 100;
@@ -48,11 +49,19 @@ export async function connectClickEventProducer(): Promise<void> {
 
 export function publishClickEvent(event: UrlClickedEvent): void {
   if (!connected) {
+    metrics.kafkaEventsPublishedTotal.inc({
+      topic: CLICK_TOPIC,
+      status: "dropped",
+    });
     console.error("[Kafka] Click event dropped: producer is not connected.");
     return;
   }
 
   if (inFlightPublishes.size >= MAX_IN_FLIGHT_PUBLISHES) {
+    metrics.kafkaEventsPublishedTotal.inc({
+      topic: CLICK_TOPIC,
+      status: "dropped",
+    });
     console.warn(
       "[Kafka] Click event dropped: maximum in-flight publishing limit reached.",
     );
@@ -78,9 +87,16 @@ export function publishClickEvent(event: UrlClickedEvent): void {
       ],
     })
     .then(() => {
-      // Publishing succeeded.
+      metrics.kafkaEventsPublishedTotal.inc({
+        topic: CLICK_TOPIC,
+        status: "success",
+      });
     })
     .catch((error: unknown) => {
+      metrics.kafkaEventsPublishedTotal.inc({
+        topic: CLICK_TOPIC,
+        status: "error",
+      });
       console.error(
         "[Kafka] Failed to publish click event:",
         error instanceof Error ? error.message : error,

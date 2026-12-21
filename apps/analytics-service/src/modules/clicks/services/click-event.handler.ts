@@ -4,7 +4,7 @@ import {
   type UrlClickedEvent,
 } from "@flashurl/contracts";
 
-import { saveClickEvent } from "../repositories/click-event.repository";
+import { saveClickEvent, saveClickEventsBatch } from "../repositories/click-event.repository";
 
 export class InvalidClickEventError extends Error {
   constructor(message: string) {
@@ -48,7 +48,7 @@ function isValidClickEvent(value: unknown): value is UrlClickedEvent {
   );
 }
 
-export async function handleClickEvent(message: string): Promise<void> {
+export function parseClickEvent(message: string): UrlClickedEvent {
   let parsed: unknown;
 
   try {
@@ -63,6 +63,11 @@ export async function handleClickEvent(message: string): Promise<void> {
     );
   }
 
+  return parsed;
+}
+
+export async function handleClickEvent(message: string): Promise<void> {
+  const parsed = parseClickEvent(message);
   const inserted = await saveClickEvent(parsed);
 
   if (inserted) {
@@ -74,4 +79,10 @@ export async function handleClickEvent(message: string): Promise<void> {
       `[Analytics] Duplicate click event ignored: ${parsed.eventId}.`,
     );
   }
+}
+
+export async function handleClickEventsBatch(
+  events: UrlClickedEvent[],
+): Promise<number> {
+  return saveClickEventsBatch(events);
 }

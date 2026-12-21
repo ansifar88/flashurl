@@ -41,6 +41,14 @@ const consumer: Consumer = kafka.consumer({
 let connected = false;
 let running = false;
 let starting = false;
+let shuttingDown = false;
+
+class UrlConsumerShutdownError extends Error {
+  constructor() {
+    super("Analytics URL consumer is shutting down.");
+    this.name = "UrlConsumerShutdownError";
+  }
+}
 
 function getRetryDelay(attempt: number): number {
   return Math.min(
@@ -56,11 +64,19 @@ async function waitWithHeartbeat(
   let remaining = delayMs;
 
   while (remaining > 0) {
+    if (shuttingDown) {
+      throw new UrlConsumerShutdownError();
+    }
+
     const interval = Math.min(remaining, HEARTBEAT_INTERVAL_MS);
 
     await new Promise<void>((resolve) => {
       setTimeout(resolve, interval);
     });
+
+    if (shuttingDown) {
+      throw new UrlConsumerShutdownError();
+    }
 
     await heartbeat();
     remaining -= interval;
@@ -76,11 +92,14 @@ async function processWithRetry(
 ): Promise<void> {
   let attempt = 0;
 
-  while (true) {
+  while (!shuttingDown) {
     try {
       await handleUrlEvent(message);
       return;
     } catch (error) {
+      if (shuttingDown) {
+        throw new UrlConsumerShutdownError();
+      }
       if (error instanceof InvalidUrlEventError) {
         throw error;
       }
@@ -98,6 +117,8 @@ async function processWithRetry(
       await waitWithHeartbeat(delay, heartbeat);
     }
   }
+
+  throw new UrlConsumerShutdownError();
 }
 
 async function publishToDlqWithRetry(
@@ -138,6 +159,7 @@ export async function connectUrlEventConsumer(): Promise<void> {
         UrlEventType.CREATED,
         UrlEventType.UPDATED,
         UrlEventType.DELETED,
+        UrlEventType.RESTORED,
       ],
       fromBeginning: false,
     });
@@ -223,6 +245,11 @@ export async function startUrlEventConsumer(): Promise<void> {
           console.log(
             `[Analytics] Committed ${topic}[${partition}] offset ${message.offset}.`,
           );
+        } catch (error) {
+          if (error instanceof UrlConsumerShutdownError) {
+            return;
+          }
+          throw error;
         } finally {
           if (resumePartition) {
             resumePartition();
@@ -240,6 +267,7 @@ export async function startUrlEventConsumer(): Promise<void> {
 }
 
 export async function disconnectUrlEventConsumer(): Promise<void> {
+  shuttingDown = true;
   if (!connected) return;
 
   if (running) {
@@ -254,5 +282,5 @@ export async function disconnectUrlEventConsumer(): Promise<void> {
 }
 
 export function isUrlEventConsumerReady(): boolean {
-  return connected && running;
+  return connected && running && !shuttingDown;
 }

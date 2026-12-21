@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@flashurl/errors": "^1.0.0",
+    "@flashurl/observability": "^1.0.0",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.6.1",

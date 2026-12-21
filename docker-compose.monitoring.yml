@@ -1,0 +1,83 @@
+name: flashurl-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: flashurl-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - flashurl-network
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: flashurl-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - flashurl-network
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.70.0
+    container_name: flashurl-redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:9121:9121"
+    networks:
+      - flashurl-network
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    container_name: flashurl-kafka-exporter
+    restart: unless-stopped
+    command:
+      - "--kafka.server=kafka:9092"
+    ports:
+      - "127.0.0.1:9308:9308"
+    networks:
+      - flashurl-network
+
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.17.2
+    container_name: flashurl-mysqld-exporter
+    restart: unless-stopped
+    command:
+      - "--mysqld.username=root:${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}"
+      - "--mysqld.address=mysql:3306"
+    ports:
+      - "127.0.0.1:9104:9104"
+    networks:
+      - flashurl-network
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  flashurl-network:
+    external: true
+    name: flashurl_flashurl-network

@@ -9,12 +9,19 @@ coverage/
 
 .DS_Store
 *.log
+*.pid
+*.tsbuildinfo
 
 .idea/
 .vscode/
 
 load-tests/results/*
 !load-tests/results/.gitkeep
+tests/performance/config/baseline-seed.json
+tests/performance/reports/logs/
+tests/performance/reports/.bench-pids
+tests/performance/reports/*.json
+tests/performance/reports/*-samples.csv
 
 mysql-recovery/
 

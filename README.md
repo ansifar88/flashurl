@@ -30,13 +30,14 @@ Browser clients communicate exclusively with the **API Gateway** (`:4000`), whic
 | `apps/analytics-service` | `@flashurl/analytics-service` | `4004` | Kafka consumers for link lifecycle & click events, time-series, referrer, device/geo breakdowns, exports |
 | `packages/contracts` | `@flashurl/contracts` | — | Shared API response types, `SHORT_CODE_REGEX` / reserved alias checks, Kafka event schemas |
 | `packages/errors` | `@flashurl/errors` | — | Shared `AppError` and typed `ErrorCode` catalog with HTTP status mappings |
+| `packages/observability` | `@flashurl/observability` | — | Shared `prom-client` HTTP latency/throughput histograms, `/metrics`, and cache/Kafka counters |
 
 ---
 
 ## Event & Cache Synchronization
 
-- **Transactional Outbox (`url-service`)**: Mutations (`create`, `update`, `delete`, `restore`, `bulk-delete`, account deactivation) write an `outbox_events` row inside the same MySQL transaction as the `urls` table change. A background worker polls every 1s and publishes ordered events (`key = aggregateId`) to Kafka (`url.created`, `url.updated`, `url.deleted`).
-- **Cache Invalidation (`redirect-service`)**: Caches link metadata under `flashurl:redirect:<shortCode>` in Redis (TTL bounded by `expiresAt`, default 1h, max 24h) and invalidates cached entries on `url.created`, `url.updated`, and `url.deleted` Kafka events.
+- **Transactional Outbox (`url-service`)**: Mutations (`create`, `update`, `delete`, `restore`, `bulk-delete`, account deactivation) write an `outbox_events` row inside the same MySQL transaction as the `urls` table change. A background worker polls every 1s and publishes ordered events (`key = aggregateId`) to Kafka (`url.created`, `url.updated`, `url.deleted`, `url.restored`).
+- **Cache Invalidation (`redirect-service`)**: Caches link metadata under `flashurl:redirect:<shortCode>` in Redis (TTL bounded by `expiresAt`, default 1h, max 24h) and invalidates cached entries on `url.created`, `url.updated`, `url.deleted`, and `url.restored` Kafka events.
 - **Click Ingestion (`redirect-service` -> `analytics-service`)**: Redirects resolve synchronously and emit `url.clicked` events with `User-Agent`, `Referer`, and coarse geographic metadata (`countryCode`, `region`) resolved from proxy geo headers or in-memory `geoip-lite` lookups. Raw client IP addresses are not stored (`ipAddress: null`). Consumer failures route to `flashurl.dlq`.
 
 ---
@@ -207,3 +208,13 @@ Single-workspace shortcuts from the root `package.json`:
 npm run typecheck:web
 npm run build:web
 ```
+
+---
+
+## Performance & Resilience Benchmarks
+
+Benchmarked locally on a single Apple M5 host (`NODE_ENV=production`, Docker MySQL/Redis/Kafka, `k6`, `toxiproxy`, Prometheus, Grafana) — full methodology, bottleneck analysis, and phase reports in [BENCHMARK_REPORT.md](tests/performance/reports/BENCHMARK_REPORT.md) and [results.csv](tests/performance/reports/results.csv):
+
+- **Redirect Hot Path (`GET /:shortCode`):** Sustained **`1,000 RPS`** at **`1.08 ms` p95** (`2.26 ms` p99, `0.00%` errors); absorbed a `12×` spike (`100 → 1,200 → 100 RPS`) with `0%` errors and `< 2s` stabilization.
+- **Mixed SaaS Workload (`75/10/8/5/2`):** Sustained `500 RPS` cleanly before tuning (`82.77 ms` p95); after P0/P1 optimizations (stale-while-revalidate Redis overview cache with single-flight coalescing, `4s` fast-fail gateway timeouts, continuous `BATCH_SIZE=100` outbox drain, and Kafka `eachBatch` bulk click ingestion), **`650 RPS` (`605.52` achieved) ran with `0%` errors & `151.66 ms` p95 (`24×` faster)**, soak read p95 dropped **`10,362 ms → 94.03 ms` (`110×` faster)**, spike stabilization halved (`24s → 11s`), and post-load `url.clicked` Kafka lag dropped **`47,022 → 0`**.
+- **Resilience & Data Integrity:** `206–416 ms` service restarts, automatic MySQL/Redis/Kafka outage recovery with `0` lost outbox events, `30×` parallel alias race protection, Kafka duplicate `event_id` deduplication, and `100%` (`100/100`) end-to-end click reconciliation.

@@ -1,0 +1,22 @@
+{
+  "baseUrl": "http://localhost:4000",
+  "services": {
+    "apiGateway": "http://localhost:4000",
+    "urlService": "http://localhost:4001",
+    "redirectService": "http://localhost:4002",
+    "userService": "http://localhost:4003",
+    "analyticsService": "http://localhost:4004"
+  },
+  "monitoring": {
+    "prometheus": "http://localhost:9090",
+    "grafana": "http://localhost:3001"
+  },
+  "expectedKafkaTopics": [
+    "url.created",
+    "url.updated",
+    "url.deleted",
+    "url.restored",
+    "url.clicked",
+    "flashurl.dlq"
+  ]
+}

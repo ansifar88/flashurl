@@ -26,6 +26,12 @@ const envSchema = z.object({
   ANALYTICS_DB_POOL_MIN: z.coerce.number().int().min(0).default(2),
   ANALYTICS_DB_POOL_MAX: z.coerce.number().int().min(1).default(10),
 
+  REDIS_HOST: z.string().default("127.0.0.1"),
+  REDIS_PORT: z.coerce.number().int().min(1).max(65535).default(6379),
+  REDIS_PASSWORD: z.string().optional(),
+  REDIS_DB: z.coerce.number().int().min(0).default(0),
+  OVERVIEW_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).default(15),
+
   KAFKA_BROKERS: z.string().default("localhost:29092"),
   KAFKA_CLIENT_ID: z.string().default("flashurl-analytics-service"),
   KAFKA_CONSUMER_GROUP_ID: z.string().default("flashurl-analytics-consumer"),

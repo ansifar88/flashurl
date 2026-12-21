@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from "express";
+import { env } from "../config/env";
 import { redis } from "../infrastructure/redis/connection";
 import { ErrorCode } from "@flashurl/errors";
 import { sendGatewayError } from "../utils/gateway-error";
@@ -39,6 +40,11 @@ export function rateLimiter(options: RateLimitOptions): RequestHandler {
   }
 
   return async (req, res, next) => {
+    if (!env.RATE_LIMIT_ENABLED) {
+      next();
+      return;
+    }
+
     const ip = req.ip || req.socket.remoteAddress || "unknown";
     const normalizedIp = ip.replace(/^::ffff:/, "");
 

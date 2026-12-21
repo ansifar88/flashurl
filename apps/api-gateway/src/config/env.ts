@@ -32,6 +32,18 @@ const envSchema = z.object({
   ACCESS_TOKEN_COOKIE_NAME: z.string().default("flashurl_access"),
 
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
+
+  UPSTREAM_API_TIMEOUT_MS: z.coerce.number().int().positive().default(4_000),
+  UPSTREAM_REDIRECT_TIMEOUT_MS: z.coerce.number().int().positive().default(3_000),
+
+  // Toggle rate limiting (keep true normally; set false for high-RPS load testing).
+  RATE_LIMIT_ENABLED: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
+    z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
+  ),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

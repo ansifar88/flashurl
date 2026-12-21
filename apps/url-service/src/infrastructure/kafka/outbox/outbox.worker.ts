@@ -11,9 +11,10 @@ import {
   publishKafkaEvent,
   disconnectKafkaProducer,
 } from "../producers/producer";
+import { metrics } from "../../../metrics";
 
 const POLL_INTERVAL_MS = 1000;
-const BATCH_SIZE = 10;
+const BATCH_SIZE = 100;
 
 let running = false;
 let workerPromise: Promise<void> | null = null;
@@ -37,11 +38,19 @@ async function processEvent(
     });
 
     await markOutboxEventPublished(event.eventId);
+    metrics.kafkaEventsPublishedTotal.inc({
+      topic: event.eventType,
+      status: "success",
+    });
 
     console.log(
       `[Outbox] Published ${event.eventType} (${event.eventId})`,
     );
   } catch (error) {
+    metrics.kafkaEventsPublishedTotal.inc({
+      topic: event.eventType,
+      status: "error",
+    });
     console.error(
       `[Outbox] Failed to publish ${event.eventId}:`,
       error,
@@ -71,12 +80,15 @@ async function runWorker(): Promise<void> {
   }
 
   while (running) {
+    let drainedFullBatch = false;
+
     try {
       await connectKafkaProducer();
 
       const events = await claimPendingOutboxEvents(BATCH_SIZE);
+      drainedFullBatch = events.length === BATCH_SIZE;
 
-      // Process sequentially to keep processing predictable.
+      // Process sequentially within a batch to preserve aggregateVersion ordering.
       for (const event of events) {
         if (!running) break;
 
@@ -86,7 +98,7 @@ async function runWorker(): Promise<void> {
       console.error("[Outbox] Worker cycle failed:", error);
     }
 
-    if (running) {
+    if (running && !drainedFullBatch) {
       await delay(POLL_INTERVAL_MS);
     }
   }

@@ -11,6 +11,10 @@ topics:
     partitions: 6
     replicationFactor: 1
 
+  - name: url.restored
+    partitions: 6
+    replicationFactor: 1
+
   - name: url.clicked
     partitions: 12
     replicationFactor: 1

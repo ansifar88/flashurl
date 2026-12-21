@@ -14,6 +14,7 @@
   "dependencies": {
     "@flashurl/contracts": "^1.0.0",
     "@flashurl/errors": "^1.0.0",
+    "@flashurl/observability": "^1.0.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",

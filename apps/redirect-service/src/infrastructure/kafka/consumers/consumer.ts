@@ -141,6 +141,7 @@ export async function connectKafkaConsumer(): Promise<void> {
         UrlEventType.CREATED,
         UrlEventType.UPDATED,
         UrlEventType.DELETED,
+        UrlEventType.RESTORED,
       ],
       fromBeginning: false,
     });

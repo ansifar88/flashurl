@@ -490,74 +490,98 @@ export async function getReferrerStats(
   );
 }
 
+interface UrlCountSummaryRow {
+  totalUrls: number | string;
+  activeUrls: number | string;
+  expiredUrls: number | string;
+  deletedUrls: number | string;
+}
+
+interface ClickCountSummaryRow {
+  totalClicks: number | string;
+  botClicks: number | string | null;
+  urlsWithClicks: number | string;
+}
+
 export async function getUserDashboardOverview(
   options: DashboardOverviewOptions,
 ): Promise<DashboardOverview> {
   const botJoinFilter = options.excludeBots ? "AND c.is_bot = false" : "";
 
-  const [result] = await sequelize.query<DashboardOverviewRow>(
-    `
-      SELECT
-        COUNT(DISTINCT d.url_id) AS totalUrls,
+  const [[urlResult], [clickResult]] = await Promise.all([
+    sequelize.query<UrlCountSummaryRow>(
+      `
+        SELECT
+          COUNT(*) AS totalUrls,
 
-        COUNT(DISTINCT CASE
-          WHEN d.deleted_at IS NULL
-            AND (
-              d.expires_at IS NULL
-              OR d.expires_at > UTC_TIMESTAMP(3)
-            )
-          THEN d.url_id
-        END) AS activeUrls,
+          COALESCE(SUM(CASE
+            WHEN d.deleted_at IS NULL
+              AND (
+                d.expires_at IS NULL
+                OR d.expires_at > UTC_TIMESTAMP(3)
+              )
+            THEN 1 ELSE 0
+          END), 0) AS activeUrls,
 
-        COUNT(DISTINCT CASE
-          WHEN d.deleted_at IS NULL
-            AND d.expires_at IS NOT NULL
-            AND d.expires_at <= UTC_TIMESTAMP(3)
-          THEN d.url_id
-        END) AS expiredUrls,
+          COALESCE(SUM(CASE
+            WHEN d.deleted_at IS NULL
+              AND d.expires_at IS NOT NULL
+              AND d.expires_at <= UTC_TIMESTAMP(3)
+            THEN 1 ELSE 0
+          END), 0) AS expiredUrls,
 
-        COUNT(DISTINCT CASE
-          WHEN d.deleted_at IS NOT NULL
-          THEN d.url_id
-        END) AS deletedUrls,
+          COALESCE(SUM(CASE
+            WHEN d.deleted_at IS NOT NULL
+            THEN 1 ELSE 0
+          END), 0) AS deletedUrls
 
-        COUNT(c.event_id) AS totalClicks,
-
-        SUM(CASE WHEN c.event_id IS NOT NULL AND c.is_bot = true THEN 1 ELSE 0 END) AS botClicks,
-
-        COUNT(DISTINCT CASE
-          WHEN c.event_id IS NOT NULL
-          THEN d.url_id
-        END) AS urlsWithClicks
-
-      FROM url_dimensions d
-
-      LEFT JOIN click_events c
-        ON c.short_code = d.short_code
-        AND c.clicked_at >= :fromUtc
-        AND c.clicked_at < :toUtcExclusive
-        ${botJoinFilter}
-
-      WHERE d.user_id = :userId
-    `,
-    {
-      replacements: {
-        userId: options.userId,
-        fromUtc: options.fromUtc,
-        toUtcExclusive: options.toUtcExclusive,
+        FROM url_dimensions d
+        WHERE d.user_id = :userId
+      `,
+      {
+        replacements: { userId: options.userId },
+        type: QueryTypes.SELECT,
       },
-      type: QueryTypes.SELECT,
-    },
-  );
+    ),
+    sequelize.query<ClickCountSummaryRow>(
+      `
+        SELECT
+          COUNT(c.event_id) AS totalClicks,
+
+          COALESCE(SUM(CASE
+            WHEN c.is_bot = true
+            THEN 1 ELSE 0
+          END), 0) AS botClicks,
+
+          COUNT(DISTINCT d.url_id) AS urlsWithClicks
+
+        FROM url_dimensions d
+        INNER JOIN click_events c
+          ON c.short_code = d.short_code
+        WHERE d.user_id = :userId
+          AND c.clicked_at >= :fromUtc
+          AND c.clicked_at < :toUtcExclusive
+          ${botJoinFilter}
+      `,
+      {
+        replacements: {
+          userId: options.userId,
+          fromUtc: options.fromUtc,
+          toUtcExclusive: options.toUtcExclusive,
+        },
+        type: QueryTypes.SELECT,
+      },
+    ),
+  ]);
 
   return {
-    totalUrls: Number(result.totalUrls),
-    activeUrls: Number(result.activeUrls),
-    expiredUrls: Number(result.expiredUrls),
-    deletedUrls: Number(result.deletedUrls),
-    totalClicks: Number(result.totalClicks),
-    botClicks: Number(result.botClicks ?? 0),
-    urlsWithClicks: Number(result.urlsWithClicks),
+    totalUrls: Number(urlResult?.totalUrls ?? 0),
+    activeUrls: Number(urlResult?.activeUrls ?? 0),
+    expiredUrls: Number(urlResult?.expiredUrls ?? 0),
+    deletedUrls: Number(urlResult?.deletedUrls ?? 0),
+    totalClicks: Number(clickResult?.totalClicks ?? 0),
+    botClicks: Number(clickResult?.botClicks ?? 0),
+    urlsWithClicks: Number(clickResult?.urlsWithClicks ?? 0),
   };
 }
 

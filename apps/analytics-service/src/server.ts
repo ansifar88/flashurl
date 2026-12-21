@@ -2,6 +2,10 @@ import { app } from "./app";
 import { env } from "./config/env";
 
 import { sequelize } from "./infrastructure/database/connection";
+import {
+  connectAnalyticsRedis,
+  disconnectAnalyticsRedis,
+} from "./infrastructure/cache/redis";
 
 import {
   connectClickEventConsumer,
@@ -84,8 +88,9 @@ async function bootstrap(): Promise<void> {
         disconnectAnalyticsDlqProducer,
       );
 
-      // 4. Close MySQL after event processing has stopped.
+      // 4. Close MySQL & Redis after event processing has stopped.
       await closeResource("MySQL", () => sequelize.close());
+      await closeResource("Redis", disconnectAnalyticsRedis);
 
       if (shutdownFailed) {
         process.exitCode = 1;
@@ -98,6 +103,7 @@ async function bootstrap(): Promise<void> {
       process.exitCode = 1;
     } finally {
       clearTimeout(forceExitTimer);
+      process.exit(shutdownFailed ? 1 : 0);
     }
   }
 
@@ -107,9 +113,10 @@ async function bootstrap(): Promise<void> {
     UrlDimension.initialize(sequelize);
     UrlEventState.initialize(sequelize);
 
-    // 2. Authenticate MySQL.
+    // 2. Authenticate MySQL and warm optional Redis cache.
     await sequelize.authenticate();
     console.log("[MySQL] Database connection established.");
+    await connectAnalyticsRedis();
 
     // 3. Connect the DLQ producer.
     await connectAnalyticsDlqProducer();

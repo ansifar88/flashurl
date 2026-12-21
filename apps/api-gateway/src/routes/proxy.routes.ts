@@ -14,8 +14,8 @@ const createServiceProxy = (target: string) =>
   createProxyMiddleware({
     target,
     changeOrigin: true,
-    proxyTimeout: 15_000,
-    timeout: 15_000,
+    proxyTimeout: env.UPSTREAM_API_TIMEOUT_MS,
+    timeout: env.UPSTREAM_API_TIMEOUT_MS,
     on: {
       proxyReq: fixRequestBody,
       error: (error, req, res, target) => {

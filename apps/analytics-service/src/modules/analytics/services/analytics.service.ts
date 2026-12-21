@@ -23,6 +23,8 @@ import {
   resolveDailyBuckets,
   resolveDateRange,
 } from "../../../utils/date-range";
+import { env } from "../../../config/env";
+import { analyticsRedis } from "../../../infrastructure/cache/redis";
 
 const shortCodeSchema = z
   .string()
@@ -309,19 +311,113 @@ export async function getUrlRecentClickAnalytics(
   });
 }
 
+type DashboardOverviewData = Awaited<
+  ReturnType<typeof getUserDashboardOverview>
+>;
+
+interface CachedDashboardOverviewEntry {
+  overview: DashboardOverviewData;
+  refreshedAt: number;
+}
+
+const inFlightOverviewQueries = new Map<string, Promise<DashboardOverviewData>>();
+
+function fetchAndCacheDashboardOverview(
+  cacheKey: string,
+  options: Parameters<typeof getUserDashboardOverview>[0],
+  hardTtlSeconds: number,
+): Promise<DashboardOverviewData> {
+  const existing = inFlightOverviewQueries.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
+
+  const task = getUserDashboardOverview(options)
+    .then(async (overview) => {
+      if (hardTtlSeconds > 0) {
+        try {
+          const entry: CachedDashboardOverviewEntry = {
+            overview,
+            refreshedAt: Date.now(),
+          };
+          await analyticsRedis.set(
+            cacheKey,
+            JSON.stringify(entry),
+            "EX",
+            hardTtlSeconds,
+          );
+        } catch {
+          // Ignore cache write failures so reads remain resilient.
+        }
+      }
+      return overview;
+    })
+    .finally(() => {
+      inFlightOverviewQueries.delete(cacheKey);
+    });
+
+  inFlightOverviewQueries.set(cacheKey, task);
+  return task;
+}
+
 export async function getUserDashboardAnalytics(
   userId: string,
   query: unknown,
 ) {
   const validatedQuery = dashboardOverviewQuerySchema.parse(query);
   const dateRange = resolveDateRange(validatedQuery);
-
-  const overview = await getUserDashboardOverview({
+  const softTtlSeconds = env.OVERVIEW_CACHE_TTL_SECONDS;
+  const hardTtlSeconds = softTtlSeconds > 0 ? Math.max(softTtlSeconds * 4, 60) : 0;
+  const cacheKey = `overview:${userId}:${dateRange.from}:${dateRange.to}:${validatedQuery.excludeBots}`;
+  const queryOptions = {
     userId,
     fromUtc: dateRange.fromUtc,
     toUtcExclusive: dateRange.toUtcExclusive,
     excludeBots: validatedQuery.excludeBots,
-  });
+  };
+
+  if (hardTtlSeconds > 0) {
+    try {
+      const raw = await analyticsRedis.get(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as
+          | CachedDashboardOverviewEntry
+          | DashboardOverviewData;
+        const entry: CachedDashboardOverviewEntry =
+          "overview" in parsed && typeof parsed.refreshedAt === "number"
+            ? parsed
+            : { overview: parsed as DashboardOverviewData, refreshedAt: 0 };
+
+        // Stale-while-revalidate: serve immediately and refresh once in background when soft TTL elapses.
+        if (Date.now() - entry.refreshedAt >= softTtlSeconds * 1000) {
+          void fetchAndCacheDashboardOverview(
+            cacheKey,
+            queryOptions,
+            hardTtlSeconds,
+          ).catch(() => {});
+        }
+
+        return {
+          data: entry.overview,
+          meta: {
+            dateRange: {
+              from: dateRange.from,
+              to: dateRange.to,
+              timezone: dateRange.timezone,
+            },
+          },
+        };
+      }
+    } catch {
+      // Fall back to coalesced MySQL query if Redis is unavailable.
+    }
+  }
+
+  const overview = await fetchAndCacheDashboardOverview(
+    cacheKey,
+    queryOptions,
+    hardTtlSeconds,
+  );
 
   return {
     data: overview,

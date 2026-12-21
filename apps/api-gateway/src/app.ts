@@ -17,6 +17,7 @@ import { authenticate } from "./middleware/authenticate";
 import { requireAdmin } from "./middleware/require-admin";
 import { stripIdentityHeaders } from "./middleware/strip-identity-headers";
 import { healthRouter } from "./routes/health.routes";
+import { metrics } from "./metrics";
 import { dashboardRouter } from "./modules/dashboard/routes/dashboard.routes";
 import { adminGatewayRouter } from "./modules/admin/routes/admin.routes";
 
@@ -26,6 +27,7 @@ app.disable("x-powered-by");
 app.use(helmet());
 
 app.use(requestIdMiddleware);
+app.use(metrics.httpMetricsMiddleware);
 app.use(stripIdentityHeaders);
 app.use(requestLogger);
 
@@ -58,8 +60,9 @@ app.use(
   }),
 );
 
-// Health check
+// Health check & Prometheus metrics (exempt from rate limiting)
 app.use(healthRouter);
+app.get("/metrics", metrics.metricsHandler);
 
 // Global rate limit
 app.use(
@@ -193,8 +196,8 @@ app.use(
     target: env.REDIRECT_SERVICE_URL,
     changeOrigin: true,
     xfwd: true,
-    proxyTimeout: 15_000,
-    timeout: 15_000,
+    proxyTimeout: env.UPSTREAM_REDIRECT_TIMEOUT_MS,
+    timeout: env.UPSTREAM_REDIRECT_TIMEOUT_MS,
     pathFilter: (path) => {
       const trimmed = path.replace(/^\/+|\/+$/g, "");
       return (

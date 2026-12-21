@@ -1,5 +1,6 @@
 
 import { AppError, ErrorCode } from "@flashurl/errors";
+import { metrics } from "../../../metrics";
 import { redis } from "../../../infrastructure/redis/connection";
 import {
   fetchUrlMetadata,
@@ -92,10 +93,13 @@ export async function resolveShortCode(
 
   // 1. Try Redis.
   let cachedValue: string | null = null;
+  let redisLookupFailed = false;
 
   try {
     cachedValue = await redis.get(cacheKey);
   } catch (error) {
+    redisLookupFailed = true;
+    metrics.redirectCacheLookupsTotal.inc({ result: "error" });
     console.error(
       "[Redirect] Redis lookup failed. Falling back to URL Service:",
       error instanceof Error ? error.message : error,
@@ -113,6 +117,7 @@ export async function resolveShortCode(
     }
 
     if (isValidCachedUrl(cachedUrl)) {
+      metrics.redirectCacheLookupsTotal.inc({ result: "hit" });
       validateUrl(cachedUrl);
       return cachedUrl;
     }
@@ -126,6 +131,10 @@ export async function resolveShortCode(
         error instanceof Error ? error.message : error,
       );
     }
+  }
+
+  if (!redisLookupFailed) {
+    metrics.redirectCacheLookupsTotal.inc({ result: "miss" });
   }
 
   // 3. Cache miss or Redis failure: fetch from URL Service.

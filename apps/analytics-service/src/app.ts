@@ -3,6 +3,7 @@ import express from "express";
 import { AppError, ErrorCode } from "@flashurl/errors";
 
 import { healthRouter } from "./health/health.routes";
+import { metrics } from "./metrics";
 import { analyticsRouter } from "./modules/analytics/routes/analytics.routes";
 import { adminRouter } from "./modules/analytics/routes/admin.routes";
 
@@ -15,12 +16,14 @@ app.disable("x-powered-by");
 
 // Request ID must run before body parsing and routes.
 app.use(requestIdMiddleware);
+app.use(metrics.httpMetricsMiddleware);
 
 // Parse incoming JSON.
 app.use(express.json({ limit: "1mb" }));
 
-// Health checks.
+// Health checks & metrics.
 app.use(healthRouter);
+app.get("/metrics", metrics.metricsHandler);
 
 // Analytics APIs.
 app.use("/api/v1/analytics", analyticsRouter);

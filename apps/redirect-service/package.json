@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@flashurl/errors": "^1.0.0",
+    "@flashurl/observability": "^1.0.0",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "geoip-lite": "^2.0.3",

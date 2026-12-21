@@ -93,6 +93,7 @@ export async function handleGetDashboardUrls(
       baseUrl: env.URL_SERVICE_URL,
       path: inventoryPath,
       cookie,
+      timeoutMs: env.UPSTREAM_API_TIMEOUT_MS,
     });
 
     if (!isUrlInventoryResponse(inventoryUnknown)) {
@@ -118,6 +119,7 @@ export async function handleGetDashboardUrls(
         baseUrl: env.ANALYTICS_SERVICE_URL,
         path: `/api/v1/analytics/bulk-click-counts?${params.toString()}`,
         cookie,
+        timeoutMs: env.UPSTREAM_API_TIMEOUT_MS,
       });
 
       if (!isBulkClickCountResponse(analyticsUnknown)) {
